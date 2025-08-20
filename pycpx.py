@@ -20,7 +20,18 @@ import json
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Iterable, List, Literal, Optional, Tuple, TypedDict, Union, cast
+from typing import (
+    Any,
+    Dict,
+    Iterable,
+    List,
+    Literal,
+    Optional,
+    Tuple,
+    TypedDict,
+    Union,
+    cast,
+)
 
 # ---------------- helpers ----------------
 
@@ -121,8 +132,6 @@ def _max_bool_ops_in_expr(node: ast.AST) -> int:
 
 
 def conditional_branches_count(node: ast.AST) -> int:
-    count = 0
-
     class V(ast.NodeVisitor):
         def __init__(self):
             self.count = 0
@@ -138,7 +147,11 @@ def conditional_branches_count(node: ast.AST) -> int:
                 else:
                     # elif counted as 1
                     self.count += 1
-                if cur.orelse and len(cur.orelse) == 1 and isinstance(cur.orelse[0], ast.If):
+                if (
+                    cur.orelse
+                    and len(cur.orelse) == 1
+                    and isinstance(cur.orelse[0], ast.If)
+                ):
                     cur = cur.orelse[0]
                     continue
                 break
@@ -160,8 +173,6 @@ def conditional_branches_count(node: ast.AST) -> int:
 
 
 def block_count(node: ast.AST) -> int:
-    count = 0
-
     class V(ast.NodeVisitor):
         def __init__(self, root: ast.AST):
             self.root = root
@@ -448,20 +459,62 @@ class Thresholds:
 
 
 def load_config(config_path: Optional[Path]) -> ConfigJSON:
-    cfg: ConfigJSON = cast(ConfigJSON, {})
-    p = None
+    def normalize(obj: Dict[str, Any]) -> ConfigJSON:
+        out: ConfigJSON = cast(ConfigJSON, {})
+        t = obj.get("thresholds") or {}
+        if isinstance(t, dict):
+            out["thresholds"] = cast(ConfigThresholds, t)
+        if isinstance(obj.get("exclude_dirs"), list):
+            out["exclude_dirs"] = [str(x) for x in cast(List[Any], obj["exclude_dirs"])]
+        if "include_hidden" in obj:
+            out["include_hidden"] = bool(obj["include_hidden"])  # type: ignore[assignment]
+        return out
+
+    # Explicit path handling
     if config_path:
         p = config_path
-    else:
-        default = Path(".").resolve() / ".pycpx.json"
-        if default.exists():
-            p = default
-    if p and p.exists():
+        if p.suffix.lower() == ".json" and p.exists():
+            try:
+                return normalize(
+                    cast(Dict[str, Any], json.loads(p.read_text(encoding="utf-8")))
+                )
+            except Exception:
+                return cast(ConfigJSON, {})
+        if p.suffix.lower() == ".toml" and p.exists():
+            try:
+                if sys.version_info >= (3, 11):
+                    import tomllib  # type: ignore[attr-defined]
+
+                    data = tomllib.loads(p.read_text(encoding="utf-8"))
+                    tool = cast(Dict[str, Any], data.get("tool") or {})
+                    section = cast(Dict[str, Any], tool.get("pycpx") or {})
+                    return normalize(section)
+            except Exception:
+                return cast(ConfigJSON, {})
+        return cast(ConfigJSON, {})
+
+    # Default search: .pycpx.json then pyproject.toml
+    cwd = Path(".").resolve()
+    json_path = cwd / ".pycpx.json"
+    if json_path.exists():
         try:
-            cfg = cast(ConfigJSON, json.loads(p.read_text(encoding="utf-8")))
+            return normalize(
+                cast(Dict[str, Any], json.loads(json_path.read_text(encoding="utf-8")))
+            )
         except Exception:
-            cfg = cast(ConfigJSON, {})
-    return cfg
+            return cast(ConfigJSON, {})
+    pyproj = cwd / "pyproject.toml"
+    if pyproj.exists() and sys.version_info >= (3, 11):
+        try:
+            import tomllib  # type: ignore[attr-defined]
+
+            data = tomllib.loads(pyproj.read_text(encoding="utf-8"))
+            tool = cast(Dict[str, Any], data.get("tool") or {})
+            section = cast(Dict[str, Any], tool.get("pycpx") or {})
+            return normalize(section)
+        except Exception:
+            return cast(ConfigJSON, {})
+    return cast(ConfigJSON, {})
 
 
 def merge_thresholds(cfg: ConfigJSON, args: argparse.Namespace) -> Thresholds:
@@ -644,12 +697,17 @@ def _violations_for_callable(
             "metrics": {"block_count": f.block_count},
             "threshold": t.max_blocks,  # type: ignore[arg-type]
         }
-    return []
+    return
 
 
-def _violations_for_class(module_path: str, c: "ClassMetrics", t: Thresholds) -> Iterable[Violation]:
+def _violations_for_class(
+    module_path: str, c: "ClassMetrics", t: Thresholds
+) -> Iterable[Violation]:
     # PCX007: Class Branch Sum
-    if rule_enabled(t.max_class_branches_sum) and c.conditional_branches_sum > t.max_class_branches_sum:  # type: ignore[operator]
+    if (
+        rule_enabled(t.max_class_branches_sum)
+        and c.conditional_branches_sum > t.max_class_branches_sum
+    ):  # type: ignore[operator]
         yield {
             "id": "PCX007",
             "title": "Max class branch sum exceeded",
@@ -660,7 +718,10 @@ def _violations_for_class(module_path: str, c: "ClassMetrics", t: Thresholds) ->
             "threshold": int(t.max_class_branches_sum or 0),
         }
     # PCX008: Class Max Bool Ops
-    if rule_enabled(t.max_class_bool_ops_max) and c.max_bool_ops_max > t.max_class_bool_ops_max:  # type: ignore[operator]
+    if (
+        rule_enabled(t.max_class_bool_ops_max)
+        and c.max_bool_ops_max > t.max_class_bool_ops_max
+    ):  # type: ignore[operator]
         yield {
             "id": "PCX008",
             "title": "Max class boolean operators exceeded",
@@ -671,7 +732,10 @@ def _violations_for_class(module_path: str, c: "ClassMetrics", t: Thresholds) ->
             "threshold": int(t.max_class_bool_ops_max or 0),
         }
     # PCX009: Class Block Sum
-    if rule_enabled(t.max_class_blocks_sum) and c.block_count_sum > t.max_class_blocks_sum:  # type: ignore[operator]
+    if (
+        rule_enabled(t.max_class_blocks_sum)
+        and c.block_count_sum > t.max_class_blocks_sum
+    ):  # type: ignore[operator]
         yield {
             "id": "PCX009",
             "title": "Max class block sum exceeded",
@@ -681,12 +745,15 @@ def _violations_for_class(module_path: str, c: "ClassMetrics", t: Thresholds) ->
             "metrics": {"block_count_sum": c.block_count_sum},
             "threshold": int(t.max_class_blocks_sum or 0),
         }
-    return []
+    return
 
 
 def _violations_for_module(m: "ModuleMetrics", t: Thresholds) -> Iterable[Violation]:
     # PCX010: Module Branch Sum
-    if rule_enabled(t.max_module_branches_sum) and m.conditional_branches_sum > t.max_module_branches_sum:  # type: ignore[operator]
+    if (
+        rule_enabled(t.max_module_branches_sum)
+        and m.conditional_branches_sum > t.max_module_branches_sum
+    ):  # type: ignore[operator]
         yield {
             "id": "PCX010",
             "title": "Max module branch sum exceeded",
@@ -697,7 +764,10 @@ def _violations_for_module(m: "ModuleMetrics", t: Thresholds) -> Iterable[Violat
             "threshold": int(t.max_module_branches_sum or 0),
         }
     # PCX011: Module Max Bool Ops
-    if rule_enabled(t.max_module_bool_ops_max) and m.max_bool_ops_max > t.max_module_bool_ops_max:  # type: ignore[operator]
+    if (
+        rule_enabled(t.max_module_bool_ops_max)
+        and m.max_bool_ops_max > t.max_module_bool_ops_max
+    ):  # type: ignore[operator]
         yield {
             "id": "PCX011",
             "title": "Max module boolean operators exceeded",
@@ -708,7 +778,10 @@ def _violations_for_module(m: "ModuleMetrics", t: Thresholds) -> Iterable[Violat
             "threshold": int(t.max_module_bool_ops_max or 0),
         }
     # PCX012: Module Block Sum
-    if rule_enabled(t.max_module_blocks_sum) and m.block_count_sum > t.max_module_blocks_sum:  # type: ignore[operator]
+    if (
+        rule_enabled(t.max_module_blocks_sum)
+        and m.block_count_sum > t.max_module_blocks_sum
+    ):  # type: ignore[operator]
         yield {
             "id": "PCX012",
             "title": "Max module block sum exceeded",
@@ -718,7 +791,7 @@ def _violations_for_module(m: "ModuleMetrics", t: Thresholds) -> Iterable[Violat
             "metrics": {"block_count_sum": m.block_count_sum},
             "threshold": int(t.max_module_blocks_sum or 0),
         }
-    return []
+    return
 
 
 def build_violations(
@@ -901,7 +974,7 @@ def iter_python_files(
     for p in root.rglob("*.py"):
         parts = p.parts
         if not include_hidden and any(part.startswith(".") for part in parts):
-            pass
+            continue
         if any(seg in exclude_dirs for seg in parts):
             continue
         yield p

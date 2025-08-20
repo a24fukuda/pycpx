@@ -73,6 +73,32 @@ CLI 引数または設定ファイルで上書きできます。`null` を設定
 
 CLI 引数は設定ファイルの値を上書きします。
 
+### 代替設定ファイル（`pyproject.toml`）
+
+`pyproject.toml` の `[tool.pycpx]` セクションでも設定できます（`.pycpx.json` が無い場合に自動検出）。
+
+```toml
+[tool.pycpx]
+include_hidden = false
+exclude_dirs = [".git", "dist", "build"]
+
+[tool.pycpx.thresholds]
+max_nesting = 4
+max_scope = 200
+max_inner = 80
+max_branches = 8
+max_bool_ops = 2
+max_blocks = 12
+max_class_branches_sum = 30
+max_class_bool_ops_max = 3
+max_class_blocks_sum = 40
+max_module_branches_sum = 120
+max_module_bool_ops_max = 3
+max_module_blocks_sum = 200
+```
+
+備考: Python 3.11 以上では標準の `tomllib` で読み込みます。3.11 未満では `pyproject.toml` は自動検出されません（`.pycpx.json` をご利用ください）。
+
 #### 設定スキーマ（型と既定値）
 
 - `thresholds` (object)

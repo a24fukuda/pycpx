@@ -10,6 +10,7 @@
 - Per-class/method views: `python pycpx.py . --by-class` and `--by-method`.
 - JSON output: `python pycpx.py . --json --details > metrics.json` (includes `violations` and complexity metrics).
 - Config file: `.pycpx.json` or `--config path`.
+- Config file: `.pycpx.json` or `pyproject.toml` (`[tool.pycpx]`), or `--config path` (`.json`/`.toml`).
 - Version check: `python pycpx.py --version`.
 
 ## Coding Style & Naming Conventions

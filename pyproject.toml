@@ -5,3 +5,13 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = []
+
+[dependency-groups]
+dev = ["pyright>=1.1.403", "pytest>=8.4.1", "ruff>=0.12.9"]
+
+[tool.ruff]
+target-version = "py313"
+
+[tool.pyright]
+include = ["pycpx.py", "tests"]
+typeCheckingMode = "standard"
