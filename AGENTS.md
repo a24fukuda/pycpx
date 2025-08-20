@@ -36,6 +36,6 @@
 - Large trees: prefer JSON output and redirect to files to avoid terminal noise.
 
 ## Lint Thresholds & Exclusions
-- Thresholds: set via `.pycpx.json` → `thresholds.max_nesting/max_scope/max_inner`, or CLI flags `--max-nesting/--max-scope/--max-inner`.
+- Thresholds: set via `.pycpx.json` → `thresholds.max_nesting/max_scope/max_inner/max_branches/max_bool_ops/max_blocks`, or CLI flags `--max-nesting/--max-scope/--max-inner/--max-branches/--max-bool-ops/--max-blocks`.
 - Exclusions: `.pycpx.json` → `exclude_dirs` and `include_hidden`. CLI flags merge/override.
 - Rule IDs: `PCX001` nesting, `PCX002` scope lines, `PCX003` inner block lines.

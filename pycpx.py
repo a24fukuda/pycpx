@@ -314,10 +314,13 @@ class ViolationMetrics(TypedDict, total=False):
     max_nesting_depth: int
     scope_lines: int
     max_inner_block_lines: int
+    conditional_branches: int
+    max_bool_ops: int
+    block_count: int
 
 
 class Violation(TypedDict):
-    id: Literal["PCX001", "PCX002", "PCX003"]
+    id: Literal["PCX001", "PCX002", "PCX003", "PCX004", "PCX005", "PCX006"]
     title: str
     message: str
     location: Location
@@ -394,6 +397,9 @@ class ConfigThresholds(TypedDict, total=False):
     max_nesting: Optional[int]
     max_scope: Optional[int]
     max_inner: Optional[int]
+    max_branches: Optional[int]
+    max_bool_ops: Optional[int]
+    max_blocks: Optional[int]
 
 
 class ConfigJSON(TypedDict, total=False):
@@ -407,6 +413,9 @@ class Thresholds:
     max_nesting: Optional[int] = 4
     max_scope: Optional[int] = 200
     max_inner: Optional[int] = 80
+    max_branches: Optional[int] = 8
+    max_bool_ops: Optional[int] = 2
+    max_blocks: Optional[int] = 12
 
 
 def load_config(config_path: Optional[Path]) -> ConfigJSON:
@@ -441,6 +450,9 @@ def merge_thresholds(cfg: ConfigJSON, args: argparse.Namespace) -> Thresholds:
         max_nesting=coerce(t_cfg.get("max_nesting", 4)),
         max_scope=coerce(t_cfg.get("max_scope", 200)),
         max_inner=coerce(t_cfg.get("max_inner", 80)),
+        max_branches=coerce(t_cfg.get("max_branches", 8)),
+        max_bool_ops=coerce(t_cfg.get("max_bool_ops", 2)),
+        max_blocks=coerce(t_cfg.get("max_blocks", 12)),
     )
     if getattr(args, "max_nesting", None) is not None:
         t.max_nesting = args.max_nesting
@@ -448,6 +460,12 @@ def merge_thresholds(cfg: ConfigJSON, args: argparse.Namespace) -> Thresholds:
         t.max_scope = args.max_scope
     if getattr(args, "max_inner", None) is not None:
         t.max_inner = args.max_inner
+    if getattr(args, "max_branches", None) is not None:
+        t.max_branches = args.max_branches
+    if getattr(args, "max_bool_ops", None) is not None:
+        t.max_bool_ops = args.max_bool_ops
+    if getattr(args, "max_blocks", None) is not None:
+        t.max_blocks = args.max_blocks
     return t
 
 
@@ -526,6 +544,57 @@ def _violations_for_callable(
             },
             "metrics": {"max_inner_block_lines": f.max_inner_block_lines},
             "threshold": t.max_inner,
+        }
+    if (
+        rule_enabled(t.max_branches)
+        and f.conditional_branches is not None
+        and f.conditional_branches > t.max_branches
+    ):
+        yield {
+            "id": "PCX004",
+            "title": "Max conditional branches exceeded",
+            "message": f"{f.qualname}: conditional branches {f.conditional_branches} > {t.max_branches}",
+            "location": {"path": module_path, "start": f.lineno, "end": f.end_lineno},
+            "subject": {
+                "qualname": f.qualname,
+                "kind": "method" if f.is_method else "function",
+            },
+            "metrics": {"conditional_branches": f.conditional_branches},
+            "threshold": t.max_branches,  # type: ignore[arg-type]
+        }
+    if (
+        rule_enabled(t.max_bool_ops)
+        and f.max_bool_ops is not None
+        and f.max_bool_ops > t.max_bool_ops
+    ):
+        yield {
+            "id": "PCX005",
+            "title": "Max boolean operators in expression exceeded",
+            "message": f"{f.qualname}: max boolean ops {f.max_bool_ops} > {t.max_bool_ops}",
+            "location": {"path": module_path, "start": f.lineno, "end": f.end_lineno},
+            "subject": {
+                "qualname": f.qualname,
+                "kind": "method" if f.is_method else "function",
+            },
+            "metrics": {"max_bool_ops": f.max_bool_ops},
+            "threshold": t.max_bool_ops,  # type: ignore[arg-type]
+        }
+    if (
+        rule_enabled(t.max_blocks)
+        and f.block_count is not None
+        and f.block_count > t.max_blocks
+    ):
+        yield {
+            "id": "PCX006",
+            "title": "Max blocks exceeded",
+            "message": f"{f.qualname}: blocks {f.block_count} > {t.max_blocks}",
+            "location": {"path": module_path, "start": f.lineno, "end": f.end_lineno},
+            "subject": {
+                "qualname": f.qualname,
+                "kind": "method" if f.is_method else "function",
+            },
+            "metrics": {"block_count": f.block_count},
+            "threshold": t.max_blocks,  # type: ignore[arg-type]
         }
     return []
 
@@ -886,6 +955,12 @@ def format_violations_table(violations: List[Violation]) -> str:
             val = str(v.get("metrics", {}).get("scope_lines", ""))
         elif rule == "PCX003":
             val = str(v.get("metrics", {}).get("max_inner_block_lines", ""))
+        elif rule == "PCX004":
+            val = str(v.get("metrics", {}).get("conditional_branches", ""))
+        elif rule == "PCX005":
+            val = str(v.get("metrics", {}).get("max_bool_ops", ""))
+        elif rule == "PCX006":
+            val = str(v.get("metrics", {}).get("block_count", ""))
         thr = str(v.get("threshold", ""))
         rows.append([rule, module, qual, start, end, val, thr])
     return _format_table(headers, rows)
@@ -996,6 +1071,21 @@ def run_cli():
         "--max-inner",
         type=int,
         help="Override threshold for max inner block lines (None disables)",
+    )
+    ap.add_argument(
+        "--max-branches",
+        type=int,
+        help="Override threshold for max conditional branches (None disables)",
+    )
+    ap.add_argument(
+        "--max-bool-ops",
+        type=int,
+        help="Override threshold for max boolean operators in an expression (None disables)",
+    )
+    ap.add_argument(
+        "--max-blocks",
+        type=int,
+        help="Override threshold for max blocks in a function/method (None disables)",
     )
     ap.add_argument("--version", action="store_true", help="Show PyCpx version")
     args = ap.parse_args()

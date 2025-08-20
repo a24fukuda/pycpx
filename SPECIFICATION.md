@@ -26,6 +26,9 @@
 - 最大ネスト深さ（関数/メソッド）: 4
 - スコープ行数（関数/メソッド）: 200
 - 最大ブロック行数（if/for/while/try/match 等）: 80
+- 条件分岐数（関数/メソッド）: 8
+- 最大論理演算子数（関数/メソッド）: 2
+- ブロック数（関数/メソッド）: 12
 
 CLI 引数または設定ファイルで上書きできます。`null` を設定すると該当ルールを無効化します。
 
@@ -35,6 +38,9 @@ CLI 引数または設定ファイルで上書きできます。`null` を設定
 - `--max-nesting N` : 最大ネスト深さの上書き
 - `--max-scope N` : スコープ行数の上書き
 - `--max-inner N` : 最大ブロック行数の上書き
+- `--max-branches N` : 条件分岐数の上書き
+- `--max-bool-ops N` : 一つの論理式に含まれる論理演算子数（最大）の上書き
+- `--max-blocks N` : ブロック数の上書き
 - `--exclude-dir NAME` : 除外ディレクトリ（複数可、設定ファイルとマージ）
 - `--include-hidden` : 隠しディレクトリを含める（設定ファイルとマージ）
 
@@ -42,7 +48,7 @@ CLI 引数または設定ファイルで上書きできます。`null` を設定
 
 ```json
 {
-  "thresholds": {"max_nesting": 4, "max_scope": 200, "max_inner": 80},
+  "thresholds": {"max_nesting": 4, "max_scope": 200, "max_inner": 80, "max_branches": 8, "max_bool_ops": 2, "max_blocks": 12},
   "exclude_dirs": [".git", "dist", "build", "venv", ".venv"],
   "include_hidden": false
 }
@@ -56,6 +62,9 @@ CLI 引数は設定ファイルの値を上書きします。
   - `max_nesting` (integer | null, default: 4)
   - `max_scope` (integer | null, default: 200)
   - `max_inner` (integer | null, default: 80)
+  - `max_branches` (integer | null, default: 8)
+  - `max_bool_ops` (integer | null, default: 2)
+  - `max_blocks` (integer | null, default: 12)
   - 備考: `null` を指定すると該当ルールを無効化。
 - `exclude_dirs` (string[])
   - 例: `[".git", "dist", "build", ".venv", "venv"]`
@@ -74,7 +83,7 @@ CLI 引数は設定ファイルの値を上書きします。
 - 表形式: テーブル出力の末尾に「Violations」テーブルを表示（違反がある場合）。
 - JSON: ルートに `violations` 配列を含める。
   - 形式: `{ id, title, message, location { path, start, end }, subject { qualname, kind }, metrics { ... }, threshold }`
-  - ルールID: `PCX001`(MaxNesting), `PCX002`(MaxScopeLines), `PCX003`(MaxInnerBlock)
+  - ルールID: `PCX001`(MaxNesting), `PCX002`(MaxScopeLines), `PCX003`(MaxInnerBlock), `PCX004`(MaxBranches), `PCX005`(MaxBoolOps), `PCX006`(MaxBlocks)
 
 ### 終了コード
 
