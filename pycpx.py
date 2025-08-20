@@ -163,7 +163,8 @@ def block_count(node: ast.AST) -> int:
     count = 0
 
     class V(ast.NodeVisitor):
-        def __init__(self):
+        def __init__(self, root: ast.AST):
+            self.root = root
             self.count = 0
 
         def generic_visit(self, n: ast.AST):
@@ -205,16 +206,20 @@ def block_count(node: ast.AST) -> int:
             self.generic_visit(n)
 
         def visit_FunctionDef(self, n: ast.FunctionDef):
-            # do not traverse into nested defs
+            # Traverse only the root function; skip nested defs
+            if n is self.root:
+                self.generic_visit(n)
             return
 
         def visit_AsyncFunctionDef(self, n: ast.AsyncFunctionDef):
+            if n is self.root:
+                self.generic_visit(n)
             return
 
         def visit_ClassDef(self, n: ast.ClassDef):
             return
 
-    v = V()
+    v = V(node)
     v.visit(node)
     return v.count
 
