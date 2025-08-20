@@ -1,10 +1,29 @@
 [project]
 name = "pycpx"
-version = "0.1.0"
-description = "Add your description here"
+version = "1.0.0"
+description = "Python code complexity analyzer"
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.11"
 dependencies = []
+authors = [
+    {name = "PyCpx Team"}
+]
+license = {text = "MIT"}
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console", 
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.scripts]
+pycpx = "pycpx.cli:run_cli"
 
 [dependency-groups]
 dev = [
