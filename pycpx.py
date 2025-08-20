@@ -110,148 +110,53 @@ def max_inner_block_lines(node: ast.AST, source: Optional[str]) -> int:
     return mx
 
 
-def _count_bool_ops(node: ast.AST) -> int:
-    cnt = 0
+def _max_bool_ops_in_expr(node: ast.AST) -> int:
+    mx = 0
     for ch in ast.walk(node):
         if isinstance(ch, ast.BoolOp) and isinstance(ch.op, (ast.And, ast.Or)):
-            # n operands => n-1 boolean operators
-            cnt += max(0, len(getattr(ch, 'values', [])) - 1)
-    return cnt
+            ops = max(0, len(getattr(ch, "values", [])) - 1)
+            if ops > mx:
+                mx = ops
+    return mx
 
 
-def cyclomatic_complexity(node: ast.AST) -> int:
-    # Base complexity starts at 1
-    c = 1
+def conditional_branches_count(node: ast.AST) -> int:
+    count = 0
 
     class V(ast.NodeVisitor):
         def __init__(self):
             self.count = 0
 
-        def generic_visit(self, n: ast.AST):
-            super().generic_visit(n)
-
         def visit_If(self, n: ast.If):
-            self.count += 1
-            self.generic_visit(n)
-
-        def visit_For(self, n: ast.For):
-            self.count += 1
-            self.generic_visit(n)
-
-        def visit_AsyncFor(self, n: ast.AsyncFor):
-            self.count += 1
-            self.generic_visit(n)
-
-        def visit_While(self, n: ast.While):
-            self.count += 1
-            self.generic_visit(n)
-
-        def visit_Try(self, n: ast.Try):
-            # each except handler increases complexity
-            self.count += len(n.handlers)
+            # count if + chained elif
+            cur = n
+            first = True
+            while True:
+                if first:
+                    self.count += 1
+                    first = False
+                else:
+                    # elif counted as 1
+                    self.count += 1
+                if cur.orelse and len(cur.orelse) == 1 and isinstance(cur.orelse[0], ast.If):
+                    cur = cur.orelse[0]
+                    continue
+                break
             self.generic_visit(n)
 
         def visit_IfExp(self, n: ast.IfExp):
             self.count += 1
             self.generic_visit(n)
 
-        def visit_ListComp(self, n: ast.ListComp):
-            self.count += sum(len(g.ifs) for g in n.generators)
-            self.generic_visit(n)
-
-        def visit_SetComp(self, n: ast.SetComp):
-            self.count += sum(len(g.ifs) for g in n.generators)
-            self.generic_visit(n)
-
-        def visit_DictComp(self, n: ast.DictComp):
-            self.count += sum(len(g.ifs) for g in n.generators)
-            self.generic_visit(n)
-
-        def visit_GeneratorExp(self, n: ast.GeneratorExp):
-            self.count += sum(len(g.ifs) for g in n.generators)
-            self.generic_visit(n)
-
-        def visit_BoolOp(self, n: ast.BoolOp):
-            if isinstance(n.op, (ast.And, ast.Or)):
-                self.count += max(0, len(n.values) - 1)
-            self.generic_visit(n)
-
-        def visit_Match(self, n: ast.AST):  # type: ignore[no-redef]
-            if hasattr(ast, 'Match') and isinstance(n, getattr(ast, 'Match')):
-                cases = getattr(n, 'cases', [])
+        def visit_Match(self, n: ast.AST):  # Python 3.10+
+            if hasattr(ast, "Match") and isinstance(n, getattr(ast, "Match")):
+                cases = getattr(n, "cases", [])
                 self.count += len(cases)
             self.generic_visit(n)
 
-        def visit_FunctionDef(self, n: ast.FunctionDef):
-            # do not traverse into nested function/class defs for this scope
-            return
-
-        def visit_AsyncFunctionDef(self, n: ast.AsyncFunctionDef):
-            return
-
-        def visit_ClassDef(self, n: ast.ClassDef):
-            return
-
     v = V()
     v.visit(node)
-    c += v.count
-    return c
-
-
-def cognitive_complexity(node: ast.AST) -> int:
-    def block(stmts: Iterable[ast.stmt], nesting: int) -> int:
-        total = 0
-        for s in stmts:
-            if isinstance(s, ast.If):
-                # if ... elif ... else chain handling
-                cur = s
-                first = True
-                while True:
-                    if first:
-                        total_nonlocal = 1 + nesting
-                        total += total_nonlocal
-                        total += block(cur.body, nesting + 1)
-                        first = False
-                    else:
-                        # elif: add 1, do not increase nesting level
-                        total += 1
-                        total += block(cur.body, nesting + 1)
-                    # chain or else
-                    if cur.orelse and len(cur.orelse) == 1 and isinstance(cur.orelse[0], ast.If):
-                        cur = cur.orelse[0]
-                        continue
-                    else:
-                        if cur.orelse:
-                            total += block(cur.orelse, nesting + 1)
-                        break
-                continue
-            if isinstance(s, (ast.For, ast.AsyncFor, ast.While)):
-                total += 1 + nesting
-                total += block(s.body, nesting + 1)
-                if getattr(s, 'orelse', None):
-                    total += block(s.orelse, nesting + 1)
-                continue
-            if isinstance(s, ast.Try):
-                total += 1 + nesting
-                total += block(s.body, nesting + 1)
-                for h in s.handlers:
-                    total += 1 + nesting
-                    total += block(h.body, nesting + 1)
-                if s.orelse:
-                    total += block(s.orelse, nesting + 1)
-                if s.finalbody:
-                    total += block(s.finalbody, nesting + 1)
-                continue
-            # avoid traversing nested defs
-            if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                continue
-            # generic walk for remaining statements (no additional cognitive points)
-            for child in ast.iter_child_nodes(s):
-                if isinstance(child, ast.stmt):
-                    total += block([child], nesting)
-        return total
-
-    return block(getattr(node, 'body', []), 0)
+    return v.count
 
 
 # ---------------- data structures ----------------
@@ -265,8 +170,8 @@ class FunctionMetrics:
     lines: int
     max_nesting_depth: int
     max_inner_block_lines: int
-    cyclomatic: int
-    cognitive: int
+    conditional_branches: int
+    max_bool_ops: int
     is_method: bool
     is_async: bool
     class_name: Optional[str] = None
@@ -284,8 +189,8 @@ class ClassMetrics:
     lines: int
     num_methods: int
     methods: List[FunctionMetrics]
-    cyclomatic_sum: int
-    cognitive_sum: int
+    conditional_branches_sum: int
+    max_bool_ops_max: int
 
     @property
     def scope_lines(self) -> int:
@@ -303,8 +208,8 @@ class ModuleMetrics:
     max_scope_lines: int
     classes: List[ClassMetrics]
     functions: List[FunctionMetrics]
-    cyclomatic_sum: int
-    cognitive_sum: int
+    conditional_branches_sum: int
+    max_bool_ops_max: int
 
 
 @dataclass
@@ -360,8 +265,8 @@ class FunctionJSON(TypedDict):
     lines: int
     max_nesting_depth: int
     max_inner_block_lines: int
-    cyclomatic: int
-    cognitive: int
+    conditional_branches: int
+    max_bool_ops: int
     is_method: bool
     is_async: bool
     class_name: Optional[str]
@@ -376,8 +281,8 @@ class ClassJSON(TypedDict):
     num_methods: int
     scope_lines: int
     methods: List[FunctionJSON]
-    cyclomatic_sum: int
-    cognitive_sum: int
+    conditional_branches_sum: int
+    max_bool_ops_max: int
 
 
 class ModuleJSON(TypedDict, total=False):
@@ -390,8 +295,8 @@ class ModuleJSON(TypedDict, total=False):
     max_scope_lines: int
     classes: List[ClassJSON]
     functions: List[FunctionJSON]
-    cyclomatic_sum: int
-    cognitive_sum: int
+    conditional_branches_sum: int
+    max_bool_ops_max: int
 
 
 class SummaryJSON(TypedDict):
@@ -586,8 +491,8 @@ class Analyzer(ast.NodeVisitor):
         lines = end - lineno + 1
         max_nd = max_nesting_depth_in_body(node.body)
         mx_blk = max_inner_block_lines(node, self.source)
-        cyc = cyclomatic_complexity(node)
-        cog = cognitive_complexity(node)
+        cond = conditional_branches_count(node)
+        max_bool = _max_bool_ops_in_expr(node)
         fm = FunctionMetrics(
             qualname=self._qual(node.name),
             lineno=lineno,
@@ -595,8 +500,8 @@ class Analyzer(ast.NodeVisitor):
             lines=lines,
             max_nesting_depth=max_nd,
             max_inner_block_lines=mx_blk,
-            cyclomatic=cyc,
-            cognitive=cog,
+            conditional_branches=cond,
+            max_bool_ops=max_bool,
             is_method=bool(self._class_stack),
             is_async=False,
             class_name=self._class_stack[-1] if self._class_stack else None,
@@ -612,8 +517,8 @@ class Analyzer(ast.NodeVisitor):
         lines = end - lineno + 1
         max_nd = max_nesting_depth_in_body(node.body)
         mx_blk = max_inner_block_lines(node, self.source)
-        cyc = cyclomatic_complexity(node)
-        cog = cognitive_complexity(node)
+        cond = conditional_branches_count(node)
+        max_bool = _max_bool_ops_in_expr(node)
         fm = FunctionMetrics(
             qualname=self._qual(node.name),
             lineno=lineno,
@@ -621,8 +526,8 @@ class Analyzer(ast.NodeVisitor):
             lines=lines,
             max_nesting_depth=max_nd,
             max_inner_block_lines=mx_blk,
-            cyclomatic=cyc,
-            cognitive=cog,
+            conditional_branches=cond,
+            max_bool_ops=max_bool,
             is_method=bool(self._class_stack),
             is_async=True,
             class_name=self._class_stack[-1] if self._class_stack else None,
@@ -649,8 +554,8 @@ class Analyzer(ast.NodeVisitor):
             lines,
             len(class_methods),
             class_methods,
-            sum(m.cyclomatic for m in class_methods),
-            sum(m.cognitive for m in class_methods),
+            sum(m.conditional_branches for m in class_methods),
+            max((m.max_bool_ops for m in class_methods), default=0),
         )
         self.classes.append(cm)
         self._class_stack.pop()
@@ -693,8 +598,13 @@ def analyze_module(path: Path) -> Optional[ModuleMetrics]:
         max_scope_lines,
         analyzer.classes,
         analyzer.functions,
-        sum(f.cyclomatic for f in analyzer.functions) + sum(m.cyclomatic for m in analyzer.methods),
-        sum(f.cognitive for f in analyzer.functions) + sum(m.cognitive for m in analyzer.methods),
+        sum(f.conditional_branches for f in analyzer.functions)
+        + sum(m.conditional_branches for m in analyzer.methods),
+        max(
+            [0]
+            + [f.max_bool_ops for f in analyzer.functions]
+            + [m.max_bool_ops for m in analyzer.methods]
+        ),
     )
 
 
@@ -774,8 +684,8 @@ def format_module_table(mods: List[ModuleMetrics]) -> str:
         "Methods",
         "MaxNest",
         "MaxScopeLines",
-        "CycloSum",
-        "CognSum",
+        "BranchSum",
+        "MaxBoolOps",
     ]
     rows = [
         [
@@ -786,8 +696,8 @@ def format_module_table(mods: List[ModuleMetrics]) -> str:
             str(m.num_methods),
             str(m.max_nesting_depth),
             str(m.max_scope_lines),
-            str(m.cyclomatic_sum),
-            str(m.cognitive_sum),
+            str(m.conditional_branches_sum),
+            str(m.max_bool_ops_max),
         ]
         for m in mods
     ]
@@ -802,8 +712,8 @@ def format_class_table(mods: List[ModuleMetrics]) -> str:
         "LineEnd",
         "ScopeLines",
         "Methods",
-        "CycloSum",
-        "CognSum",
+        "BranchSum",
+        "MaxBoolOps",
     ]
     rows: List[List[str]] = []
     for m in mods:
@@ -816,8 +726,8 @@ def format_class_table(mods: List[ModuleMetrics]) -> str:
                     str(c.end_lineno),
                     str(c.scope_lines),
                     str(c.num_methods),
-                    str(c.cyclomatic_sum),
-                    str(c.cognitive_sum),
+                    str(c.conditional_branches_sum),
+                    str(c.max_bool_ops_max),
                 ]
             )
     return _format_table(headers, rows)
@@ -832,8 +742,8 @@ def format_method_table(mods: List[ModuleMetrics]) -> str:
         "ScopeLines",
         "MaxNest",
         "MaxInnerBlock",
-        "Cyclo",
-        "Cogn",
+        "CondBranches",
+        "MaxBoolOps",
     ]
     rows: List[List[str]] = []
     for m in mods:
@@ -847,8 +757,8 @@ def format_method_table(mods: List[ModuleMetrics]) -> str:
                     str(f.scope_lines),
                     str(f.max_nesting_depth),
                     str(f.max_inner_block_lines),
-                    str(f.cyclomatic),
-                    str(f.cognitive),
+                    str(f.conditional_branches),
+                    str(f.max_bool_ops),
                 ]
             )
         for c in m.classes:
@@ -862,8 +772,8 @@ def format_method_table(mods: List[ModuleMetrics]) -> str:
                         str(f.scope_lines),
                         str(f.max_nesting_depth),
                         str(f.max_inner_block_lines),
-                        str(f.cyclomatic),
-                        str(f.cognitive),
+                        str(f.conditional_branches),
+                        str(f.max_bool_ops),
                     ]
                 )
     return _format_table(headers, rows)
@@ -913,22 +823,22 @@ def to_jsonable(
             "num_methods": m.num_methods,
             "max_nesting_depth": m.max_nesting_depth,
             "max_scope_lines": m.max_scope_lines,
-            "cyclomatic_sum": m.cyclomatic_sum,
-            "cognitive_sum": m.cognitive_sum,
+            "conditional_branches_sum": m.conditional_branches_sum,
+            "max_bool_ops_max": m.max_bool_ops_max,
         }
         if include_details:
             d["classes"] = [  # type: ignore[index]
                 {
                     **asdict(c),
                     "scope_lines": c.scope_lines,
-                    "cyclomatic_sum": c.cyclomatic_sum,
-                    "cognitive_sum": c.cognitive_sum,
+                    "conditional_branches_sum": c.conditional_branches_sum,
+                    "max_bool_ops_max": c.max_bool_ops_max,
                     "methods": [
                         {
                             **asdict(f),
                             "scope_lines": f.scope_lines,
-                            "cyclomatic": f.cyclomatic,
-                            "cognitive": f.cognitive,
+                            "conditional_branches": f.conditional_branches,
+                            "max_bool_ops": f.max_bool_ops,
                         }
                         for f in c.methods
                     ],
@@ -939,8 +849,8 @@ def to_jsonable(
                 {
                     **asdict(f),
                     "scope_lines": f.scope_lines,
-                    "cyclomatic": f.cyclomatic,
-                    "cognitive": f.cognitive,
+                    "conditional_branches": f.conditional_branches,
+                    "max_bool_ops": f.max_bool_ops,
                 }
                 for f in m.functions
             ]
