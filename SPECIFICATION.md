@@ -94,6 +94,7 @@ CLI 引数は設定ファイルの値を上書きします。
 - 最大スコープ行数（モジュール内の最大クラス/関数/メソッド）
 - 条件分岐合計（関数/メソッド内の条件分岐数の合計）
 - 最大論理演算子数（モジュール内の単一の論理式に含まれる論理演算子の最大数）
+- ブロック合計（`if/for/while/with/try/match` などブロック導入文の出現回数の合計）
 
 ### クラス単位
 
@@ -102,6 +103,7 @@ CLI 引数は設定ファイルの値を上書きします。
 - メソッド数
 - 条件分岐合計（配下メソッドの条件分岐数の合計）
 - 最大論理演算子数（配下メソッドの論理式における最大値）
+- ブロック合計（配下メソッドにおけるブロック導入文の合計）
 - メソッド詳細（オプション）
 
 ### メソッド/関数単位
@@ -113,6 +115,7 @@ CLI 引数は設定ファイルの値を上書きします。
 - 最大ブロック行数（if/for/while/try など単一ブロックの最大行数）
 - 条件分岐数（`if`/`elif`/条件式`a if cond else b`、`match`の`case`の合計）
 - 最大論理演算子数（単一の論理式に含まれる`and`/`or`の演算子数、オペランド数-1の最大）
+- ブロック数（`if/for/async for/while/with/async with/try/match` の出現回数。入れ子は親子とも加算）
 
 ---
 
@@ -123,6 +126,10 @@ CLI 引数は設定ファイルの値を上書きします。
 
 ### 最大論理演算子数（関数/メソッド）
 - 対象: `BoolOp` の `and`/`or`。オペランド数が `n` のとき論理演算子は `n-1`。関数内の全 `BoolOp` についてこの値の最大を記録。
+
+### ブロック数（関数/メソッド）
+- 対象: `if`, `for`/`async for`, `while`, `with`/`async with`, `try`, `match`。
+- `elif` は `if` の連鎖として独立の `if` ノードとして数えられるため、各 `elif` も 1 として加算。`else`/`finally` は加算しない。
 
 ---
 
@@ -150,25 +157,25 @@ CLI 引数は設定ファイルの値を上書きします。
 ### 出力例（モジュール単位）
 
 ```text
-Module            | Lines | Classes | Functions | Methods | MaxNest | MaxScopeLines | BranchSum | MaxBoolOps
-------------------+-------+---------+-----------+---------+---------+---------------+-----------+-----------
-src/example.py    |   123 |       2 |         1 |       5 |       4 |            45 |        18 |         3
+Module            | Lines | Classes | Functions | Methods | MaxNest | MaxScopeLines | BranchSum | MaxBoolOps | BlockSum
+------------------+-------+---------+-----------+---------+---------+---------------+-----------+-----------+---------
+src/example.py    |   123 |       2 |         1 |       5 |       4 |            45 |        18 |         3 |      27
 ```
 
 ### 出力例（クラス単位）
 
 ```text
-Module          | Class   | LineStart | LineEnd | ScopeLines | Methods | BranchSum | MaxBoolOps
-----------------+---------+-----------+---------+------------+--------+-----------+-----------
-src/example.py  | Parser  |         5 |      50 |         46 |      3 |         9 |         2
+Module          | Class   | LineStart | LineEnd | ScopeLines | Methods | BranchSum | MaxBoolOps | BlockSum
+----------------+---------+-----------+---------+------------+--------+-----------+-----------+---------
+src/example.py  | Parser  |         5 |      50 |         46 |      3 |         9 |         2 |      12
 ```
 
 ### 出力例（メソッド単位）
 
 ```text
-Module          | QualName         | LineStart | LineEnd | ScopeLines | MaxNest | MaxInnerBlock | CondBranches | MaxBoolOps
-----------------+------------------+-----------+---------+------------+---------+---------------+--------------+-----------
-src/example.py  | Parser.parse     |        10 |      30 |         21 |       3 |            12 |            4 |         2
+Module          | QualName         | LineStart | LineEnd | ScopeLines | MaxNest | MaxInnerBlock | CondBranches | MaxBoolOps | Blocks
+----------------+------------------+-----------+---------+------------+---------+---------------+--------------+-----------+-------
+src/example.py  | Parser.parse     |        10 |      30 |         21 |       3 |            12 |            4 |         2 |     7
 ```
 
 ---

@@ -159,6 +159,66 @@ def conditional_branches_count(node: ast.AST) -> int:
     return v.count
 
 
+def block_count(node: ast.AST) -> int:
+    count = 0
+
+    class V(ast.NodeVisitor):
+        def __init__(self):
+            self.count = 0
+
+        def generic_visit(self, n: ast.AST):
+            super().generic_visit(n)
+
+        def visit_If(self, n: ast.If):
+            # count this if
+            self.count += 1
+            # visit children; chained elif are separate ast.If in orelse
+            self.generic_visit(n)
+
+        def visit_For(self, n: ast.For):
+            self.count += 1
+            self.generic_visit(n)
+
+        def visit_AsyncFor(self, n: ast.AsyncFor):
+            self.count += 1
+            self.generic_visit(n)
+
+        def visit_While(self, n: ast.While):
+            self.count += 1
+            self.generic_visit(n)
+
+        def visit_With(self, n: ast.With):
+            self.count += 1
+            self.generic_visit(n)
+
+        def visit_AsyncWith(self, n: ast.AsyncWith):
+            self.count += 1
+            self.generic_visit(n)
+
+        def visit_Try(self, n: ast.Try):
+            self.count += 1
+            self.generic_visit(n)
+
+        def visit_Match(self, n: ast.AST):  # Python 3.10+
+            if hasattr(ast, "Match") and isinstance(n, getattr(ast, "Match")):
+                self.count += 1
+            self.generic_visit(n)
+
+        def visit_FunctionDef(self, n: ast.FunctionDef):
+            # do not traverse into nested defs
+            return
+
+        def visit_AsyncFunctionDef(self, n: ast.AsyncFunctionDef):
+            return
+
+        def visit_ClassDef(self, n: ast.ClassDef):
+            return
+
+    v = V()
+    v.visit(node)
+    return v.count
+
+
 # ---------------- data structures ----------------
 
 
@@ -172,6 +232,7 @@ class FunctionMetrics:
     max_inner_block_lines: int
     conditional_branches: int
     max_bool_ops: int
+    block_count: int
     is_method: bool
     is_async: bool
     class_name: Optional[str] = None
@@ -191,6 +252,7 @@ class ClassMetrics:
     methods: List[FunctionMetrics]
     conditional_branches_sum: int
     max_bool_ops_max: int
+    block_count_sum: int
 
     @property
     def scope_lines(self) -> int:
@@ -210,6 +272,7 @@ class ModuleMetrics:
     functions: List[FunctionMetrics]
     conditional_branches_sum: int
     max_bool_ops_max: int
+    block_count_sum: int
 
 
 @dataclass
@@ -267,6 +330,7 @@ class FunctionJSON(TypedDict):
     max_inner_block_lines: int
     conditional_branches: int
     max_bool_ops: int
+    block_count: int
     is_method: bool
     is_async: bool
     class_name: Optional[str]
@@ -283,6 +347,7 @@ class ClassJSON(TypedDict):
     methods: List[FunctionJSON]
     conditional_branches_sum: int
     max_bool_ops_max: int
+    block_count_sum: int
 
 
 class ModuleJSON(TypedDict, total=False):
@@ -297,6 +362,7 @@ class ModuleJSON(TypedDict, total=False):
     functions: List[FunctionJSON]
     conditional_branches_sum: int
     max_bool_ops_max: int
+    block_count_sum: int
 
 
 class SummaryJSON(TypedDict):
@@ -502,6 +568,7 @@ class Analyzer(ast.NodeVisitor):
             max_inner_block_lines=mx_blk,
             conditional_branches=cond,
             max_bool_ops=max_bool,
+            block_count=block_count(node),
             is_method=bool(self._class_stack),
             is_async=False,
             class_name=self._class_stack[-1] if self._class_stack else None,
@@ -528,6 +595,7 @@ class Analyzer(ast.NodeVisitor):
             max_inner_block_lines=mx_blk,
             conditional_branches=cond,
             max_bool_ops=max_bool,
+            block_count=block_count(node),
             is_method=bool(self._class_stack),
             is_async=True,
             class_name=self._class_stack[-1] if self._class_stack else None,
@@ -556,6 +624,7 @@ class Analyzer(ast.NodeVisitor):
             class_methods,
             sum(m.conditional_branches for m in class_methods),
             max((m.max_bool_ops for m in class_methods), default=0),
+            sum(m.block_count for m in class_methods),
         )
         self.classes.append(cm)
         self._class_stack.pop()
@@ -605,6 +674,8 @@ def analyze_module(path: Path) -> Optional[ModuleMetrics]:
             + [f.max_bool_ops for f in analyzer.functions]
             + [m.max_bool_ops for m in analyzer.methods]
         ),
+        sum(f.block_count for f in analyzer.functions)
+        + sum(m.block_count for m in analyzer.methods),
     )
 
 
@@ -686,6 +757,7 @@ def format_module_table(mods: List[ModuleMetrics]) -> str:
         "MaxScopeLines",
         "BranchSum",
         "MaxBoolOps",
+        "BlockSum",
     ]
     rows = [
         [
@@ -698,6 +770,7 @@ def format_module_table(mods: List[ModuleMetrics]) -> str:
             str(m.max_scope_lines),
             str(m.conditional_branches_sum),
             str(m.max_bool_ops_max),
+            str(m.block_count_sum),
         ]
         for m in mods
     ]
@@ -714,6 +787,7 @@ def format_class_table(mods: List[ModuleMetrics]) -> str:
         "Methods",
         "BranchSum",
         "MaxBoolOps",
+        "BlockSum",
     ]
     rows: List[List[str]] = []
     for m in mods:
@@ -728,6 +802,7 @@ def format_class_table(mods: List[ModuleMetrics]) -> str:
                     str(c.num_methods),
                     str(c.conditional_branches_sum),
                     str(c.max_bool_ops_max),
+                    str(c.block_count_sum),
                 ]
             )
     return _format_table(headers, rows)
@@ -744,6 +819,7 @@ def format_method_table(mods: List[ModuleMetrics]) -> str:
         "MaxInnerBlock",
         "CondBranches",
         "MaxBoolOps",
+        "Blocks",
     ]
     rows: List[List[str]] = []
     for m in mods:
@@ -759,6 +835,7 @@ def format_method_table(mods: List[ModuleMetrics]) -> str:
                     str(f.max_inner_block_lines),
                     str(f.conditional_branches),
                     str(f.max_bool_ops),
+                    str(f.block_count),
                 ]
             )
         for c in m.classes:
@@ -774,6 +851,7 @@ def format_method_table(mods: List[ModuleMetrics]) -> str:
                         str(f.max_inner_block_lines),
                         str(f.conditional_branches),
                         str(f.max_bool_ops),
+                        str(f.block_count),
                     ]
                 )
     return _format_table(headers, rows)
@@ -825,6 +903,7 @@ def to_jsonable(
             "max_scope_lines": m.max_scope_lines,
             "conditional_branches_sum": m.conditional_branches_sum,
             "max_bool_ops_max": m.max_bool_ops_max,
+            "block_count_sum": m.block_count_sum,
         }
         if include_details:
             d["classes"] = [  # type: ignore[index]
@@ -833,12 +912,14 @@ def to_jsonable(
                     "scope_lines": c.scope_lines,
                     "conditional_branches_sum": c.conditional_branches_sum,
                     "max_bool_ops_max": c.max_bool_ops_max,
+                    "block_count_sum": c.block_count_sum,
                     "methods": [
                         {
                             **asdict(f),
                             "scope_lines": f.scope_lines,
                             "conditional_branches": f.conditional_branches,
                             "max_bool_ops": f.max_bool_ops,
+                            "block_count": f.block_count,
                         }
                         for f in c.methods
                     ],
@@ -851,6 +932,7 @@ def to_jsonable(
                     "scope_lines": f.scope_lines,
                     "conditional_branches": f.conditional_branches,
                     "max_bool_ops": f.max_bool_ops,
+                    "block_count": f.block_count,
                 }
                 for f in m.functions
             ]

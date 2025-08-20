@@ -21,7 +21,7 @@
 
 ## Testing Guidelines
 - Framework: `pytest` (recommended). Place tests in `tests/` named `test_*.py`.
-- Cover parsing, metrics (nesting depth, scope lines, conditional branches, max boolean-ops), and table/JSON formatting.
+- Cover parsing, metrics (nesting depth, scope lines, conditional branches, max boolean-ops, block count), and table/JSON formatting.
 - Quick local check: `python pycpx.py pycpx.py --by-method` (self-analyze) to spot regressions.
 - Violation exit: in CI, rely on non-zero exit when violations exist.
 
