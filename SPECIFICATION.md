@@ -17,6 +17,71 @@
 
 ---
 
+## 解析 + 規約チェック（違反検出）
+
+本ツールは解析と違反チェックを常にセットで実行します（専用の `--lint` モードは無し）。
+
+### しきい値（デフォルト値）
+
+- 最大ネスト深さ（関数/メソッド）: 4
+- スコープ行数（関数/メソッド）: 200
+- 最大ブロック行数（if/for/while/try/match 等）: 80
+
+CLI 引数または設定ファイルで上書きできます。`null` を設定すると該当ルールを無効化します。
+
+### CLI オプション（追加）
+
+- `--config PATH` : 設定ファイルのパス（省略時はカレントの `.pycpx.json` があれば読む）
+- `--max-nesting N` : 最大ネスト深さの上書き
+- `--max-scope N` : スコープ行数の上書き
+- `--max-inner N` : 最大ブロック行数の上書き
+- `--exclude-dir NAME` : 除外ディレクトリ（複数可、設定ファイルとマージ）
+- `--include-hidden` : 隠しディレクトリを含める（設定ファイルとマージ）
+
+### 設定ファイル（`.pycpx.json`）
+
+```json
+{
+  "thresholds": {"max_nesting": 4, "max_scope": 200, "max_inner": 80},
+  "exclude_dirs": [".git", "dist", "build", "venv", ".venv"],
+  "include_hidden": false
+}
+```
+
+CLI 引数は設定ファイルの値を上書きします。
+
+#### 設定スキーマ（型と既定値）
+
+- `thresholds` (object)
+  - `max_nesting` (integer | null, default: 4)
+  - `max_scope` (integer | null, default: 200)
+  - `max_inner` (integer | null, default: 80)
+  - 備考: `null` を指定すると該当ルールを無効化。
+- `exclude_dirs` (string[])
+  - 例: `[".git", "dist", "build", ".venv", "venv"]`
+  - 既定: ツール内のデフォルトに加え、ここで指定した値を使用。
+- `include_hidden` (boolean, default: false)
+
+#### 優先順位とマージ規則
+
+- 読み込み順: `--config PATH` 指定があればそのファイル、無ければカレントの `.pycpx.json` を探す。
+- CLI は設定ファイルを上書き（しきい値）。
+- 除外ディレクトリはマージ（設定ファイルの `exclude_dirs` に `--exclude-dir` で追加）。
+- `include_hidden` は論理和（設定ファイルか CLI のどちらかが true なら有効）。
+
+### 違反出力
+
+- 表形式: テーブル出力の末尾に「Violations」テーブルを表示（違反がある場合）。
+- JSON: ルートに `violations` 配列を含める。
+  - 形式: `{ id, title, message, location { path, start, end }, subject { qualname, kind }, metrics { ... }, threshold }`
+  - ルールID: `PCX001`(MaxNesting), `PCX002`(MaxScopeLines), `PCX003`(MaxInnerBlock)
+
+### 終了コード
+
+- 違反が 1 件以上あれば非 0（2）で終了。違反が無ければ 0。
+
+---
+
 ## 測定指標
 
 ### モジュール単位
