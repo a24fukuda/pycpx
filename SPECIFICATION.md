@@ -92,12 +92,14 @@ CLI 引数は設定ファイルの値を上書きします。
 - メソッド数（クラス直下の関数）
 - 最大ネスト深さ（全関数/メソッド/トップレベルを対象）
 - 最大スコープ行数（モジュール内の最大クラス/関数/メソッド）
+- 複雑度合計（サイクロマティック、コグニティブの合計値）
 
 ### クラス単位
 
 - 開始行・終了行
 - スコープ行数（クラス全体の行数）
 - メソッド数
+- 複雑度合計（クラス配下メソッドのサイクロマティック、コグニティブの合計）
 - メソッド詳細（オプション）
 
 ### メソッド/関数単位
@@ -107,6 +109,28 @@ CLI 引数は設定ファイルの値を上書きします。
 - スコープ行数（関数本体の行数）
 - 最大ネスト深さ
 - 最大ブロック行数（if/for/while/try など単一ブロックの最大行数）
+- サイクロマティック複雑度（Cyclomatic Complexity）
+- コグニティブ複雑度（Cognitive Complexity）
+
+---
+
+## 複雑度の定義
+
+### サイクロマティック複雑度（Cyclomatic Complexity）
+- 関数/メソッドごとに `1 + 決定点の数` として算出。
+- 決定点に含める構文: `if/elif`, `for/async for`, `while`, `try` の `except` ハンドラ, 条件演算子（`a if cond else b`）, 論理演算（`and`/`or` はオペランド間の結合回数）。
+- 内包表記は `if` 条件の数を加算。
+
+### コグニティブ複雑度（Cognitive Complexity）
+- 関数/メソッドごとに「読み解きにくさ」を近似して算出。
+- 加点ルール（簡易版）:
+  - `if/for/while/try/except` を 1 加点し、入れ子の深さ分を追加加点（`1 + nesting`）。
+  - `elif` はチェーンとして 1 加点（入れ子加点なし）。
+  - `try` の各 `except` は 1 + nesting を加点。
+  - `else`/`finally`/`orelse` のブロックは加点せず集計のみ（本体は再帰走査）。
+  - 論理演算や内包表記などの式レベル要素は現状オプション（実装は段階的）。
+
+注: 実装はPython ASTに基づく近似であり、Sonar等の定義と完全一致を保証しません。
 
 ---
 
@@ -134,25 +158,25 @@ CLI 引数は設定ファイルの値を上書きします。
 ### 出力例（モジュール単位）
 
 ```text
-Module            | Lines | Classes | Functions | Methods | MaxNest | MaxScopeLines
-------------------+-------+---------+-----------+---------+---------+---------------
-src/example.py    |   123 |       2 |         1 |       5 |       4 |            45
+Module            | Lines | Classes | Functions | Methods | MaxNest | MaxScopeLines | CycloSum | CognSum
+------------------+-------+---------+-----------+---------+---------+---------------+----------+---------
+src/example.py    |   123 |       2 |         1 |       5 |       4 |            45 |       32 |      29
 ```
 
 ### 出力例（クラス単位）
 
 ```text
-Module          | Class   | LineStart | LineEnd | ScopeLines | Methods
-----------------+---------+-----------+---------+------------+--------
-src/example.py  | Parser  |         5 |      50 |         46 |      3
+Module          | Class   | LineStart | LineEnd | ScopeLines | Methods | CycloSum | CognSum
+----------------+---------+-----------+---------+------------+--------+----------+---------
+src/example.py  | Parser  |         5 |      50 |         46 |      3 |       14 |      12
 ```
 
 ### 出力例（メソッド単位）
 
 ```text
-Module          | QualName         | LineStart | LineEnd | ScopeLines | MaxNest | MaxInnerBlock
-----------------+------------------+-----------+---------+------------+---------+---------------
-src/example.py  | Parser.parse     |        10 |      30 |         21 |       3 |            12
+Module          | QualName         | LineStart | LineEnd | ScopeLines | MaxNest | MaxInnerBlock | Cyclo | Cogn
+----------------+------------------+-----------+---------+------------+---------+---------------+-------+-----
+src/example.py  | Parser.parse     |        10 |      30 |         21 |       3 |            12 |     6 |   5
 ```
 
 ---

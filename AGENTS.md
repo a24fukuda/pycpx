@@ -8,7 +8,7 @@
 ## Build, Test, and Development Commands
 - Run CLI: `python pycpx.py .` — analyze and print module table; violations are reported at the end and cause exit code 2.
 - Per-class/method views: `python pycpx.py . --by-class` and `--by-method`.
-- JSON output: `python pycpx.py . --json --details > metrics.json` (includes `violations`).
+- JSON output: `python pycpx.py . --json --details > metrics.json` (includes `violations` and complexity metrics).
 - Config file: `.pycpx.json` or `--config path`.
 - Version check: `python pycpx.py --version`.
 
@@ -21,9 +21,9 @@
 
 ## Testing Guidelines
 - Framework: `pytest` (recommended). Place tests in `tests/` named `test_*.py`.
-- Cover parsing, metrics (nesting depth, scope lines), and table/JSON formatting.
+- Cover parsing, metrics (nesting depth, scope lines, cyclomatic/cognitive), and table/JSON formatting.
 - Quick local check: `python pycpx.py pycpx.py --by-method` (self-analyze) to spot regressions.
- - Violation exit: in CI, rely on non-zero exit when violations exist.
+- Violation exit: in CI, rely on non-zero exit when violations exist.
 
 ## Commit & Pull Request Guidelines
 - Commits: imperative mood, concise scope, e.g., `analyzer: fix end_lineno fallback`.
