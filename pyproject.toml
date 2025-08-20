@@ -7,11 +7,33 @@ requires-python = ">=3.13"
 dependencies = []
 
 [dependency-groups]
-dev = ["pyright>=1.1.403", "pytest>=8.4.1", "ruff>=0.12.9"]
+dev = [
+    "pyright>=1.1.403",
+    "pytest>=8.4.1",
+    "ruff>=0.12.9",
+]
 
 [tool.ruff]
 target-version = "py313"
 
 [tool.pyright]
-include = ["pycpx.py", "tests"]
+include = ["pycpx", "tests"]
 typeCheckingMode = "standard"
+
+[tool.pycpx]
+include_hidden = false
+exclude_dirs = [".git", "dist", "build", ".venv", "venv", "__pycache__"]
+
+[tool.pycpx.thresholds]
+max_nesting = 4
+max_scope = 200
+max_inner = 80
+max_branches = 8
+max_bool_ops = 2
+max_blocks = 12
+max_class_branches_sum = 30
+max_class_bool_ops_max = 3
+max_class_blocks_sum = 40
+max_module_branches_sum = 120
+max_module_bool_ops_max = 3
+max_module_blocks_sum = 200
