@@ -29,6 +29,8 @@
 - 条件分岐数（関数/メソッド）: 8
 - 最大論理演算子数（関数/メソッド）: 2
 - ブロック数（関数/メソッド）: 12
+- クラス合計（BranchSum/BlockSum）: 30 / 40、クラス最大Bool演算子数: 3
+- モジュール合計（BranchSum/BlockSum）: 120 / 200、モジュール最大Bool演算子数: 3
 
 CLI 引数または設定ファイルで上書きできます。`null` を設定すると該当ルールを無効化します。
 
@@ -41,6 +43,8 @@ CLI 引数または設定ファイルで上書きできます。`null` を設定
 - `--max-branches N` : 条件分岐数の上書き
 - `--max-bool-ops N` : 一つの論理式に含まれる論理演算子数（最大）の上書き
 - `--max-blocks N` : ブロック数の上書き
+- `--max-class-branches N` / `--max-class-bool-ops N` / `--max-class-blocks N`
+- `--max-module-branches N` / `--max-module-bool-ops N` / `--max-module-blocks N`
 - `--exclude-dir NAME` : 除外ディレクトリ（複数可、設定ファイルとマージ）
 - `--include-hidden` : 隠しディレクトリを含める（設定ファイルとマージ）
 
@@ -48,7 +52,20 @@ CLI 引数または設定ファイルで上書きできます。`null` を設定
 
 ```json
 {
-  "thresholds": {"max_nesting": 4, "max_scope": 200, "max_inner": 80, "max_branches": 8, "max_bool_ops": 2, "max_blocks": 12},
+  "thresholds": {
+    "max_nesting": 4,
+    "max_scope": 200,
+    "max_inner": 80,
+    "max_branches": 8,
+    "max_bool_ops": 2,
+    "max_blocks": 12,
+    "max_class_branches_sum": 30,
+    "max_class_bool_ops_max": 3,
+    "max_class_blocks_sum": 40,
+    "max_module_branches_sum": 120,
+    "max_module_bool_ops_max": 3,
+    "max_module_blocks_sum": 200
+  },
   "exclude_dirs": [".git", "dist", "build", "venv", ".venv"],
   "include_hidden": false
 }
@@ -65,6 +82,12 @@ CLI 引数は設定ファイルの値を上書きします。
   - `max_branches` (integer | null, default: 8)
   - `max_bool_ops` (integer | null, default: 2)
   - `max_blocks` (integer | null, default: 12)
+  - `max_class_branches_sum` (integer | null, default: 30)
+  - `max_class_bool_ops_max` (integer | null, default: 3)
+  - `max_class_blocks_sum` (integer | null, default: 40)
+  - `max_module_branches_sum` (integer | null, default: 120)
+  - `max_module_bool_ops_max` (integer | null, default: 3)
+  - `max_module_blocks_sum` (integer | null, default: 200)
   - 備考: `null` を指定すると該当ルールを無効化。
 - `exclude_dirs` (string[])
   - 例: `[".git", "dist", "build", ".venv", "venv"]`
@@ -83,7 +106,7 @@ CLI 引数は設定ファイルの値を上書きします。
 - 表形式: テーブル出力の末尾に「Violations」テーブルを表示（違反がある場合）。
 - JSON: ルートに `violations` 配列を含める。
   - 形式: `{ id, title, message, location { path, start, end }, subject { qualname, kind }, metrics { ... }, threshold }`
-  - ルールID: `PCX001`(MaxNesting), `PCX002`(MaxScopeLines), `PCX003`(MaxInnerBlock), `PCX004`(MaxBranches), `PCX005`(MaxBoolOps), `PCX006`(MaxBlocks)
+  - ルールID: `PCX001`(MaxNesting), `PCX002`(MaxScopeLines), `PCX003`(MaxInnerBlock), `PCX004`(MaxBranches), `PCX005`(MaxBoolOps), `PCX006`(MaxBlocks), `PCX007`(ClassBranchSum), `PCX008`(ClassMaxBoolOps), `PCX009`(ClassBlockSum), `PCX010`(ModuleBranchSum), `PCX011`(ModuleMaxBoolOps), `PCX012`(ModuleBlockSum)
 
 ### 終了コード
 

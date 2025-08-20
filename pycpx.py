@@ -307,7 +307,7 @@ class Location(TypedDict):
 
 class Subject(TypedDict):
     qualname: str
-    kind: Literal["method", "function"]
+    kind: Literal["method", "function", "class", "module"]
 
 
 class ViolationMetrics(TypedDict, total=False):
@@ -317,10 +317,26 @@ class ViolationMetrics(TypedDict, total=False):
     conditional_branches: int
     max_bool_ops: int
     block_count: int
+    conditional_branches_sum: int
+    max_bool_ops_max: int
+    block_count_sum: int
 
 
 class Violation(TypedDict):
-    id: Literal["PCX001", "PCX002", "PCX003", "PCX004", "PCX005", "PCX006"]
+    id: Literal[
+        "PCX001",
+        "PCX002",
+        "PCX003",
+        "PCX004",
+        "PCX005",
+        "PCX006",
+        "PCX007",
+        "PCX008",
+        "PCX009",
+        "PCX010",
+        "PCX011",
+        "PCX012",
+    ]
     title: str
     message: str
     location: Location
@@ -400,6 +416,12 @@ class ConfigThresholds(TypedDict, total=False):
     max_branches: Optional[int]
     max_bool_ops: Optional[int]
     max_blocks: Optional[int]
+    max_class_branches_sum: Optional[int]
+    max_class_bool_ops_max: Optional[int]
+    max_class_blocks_sum: Optional[int]
+    max_module_branches_sum: Optional[int]
+    max_module_bool_ops_max: Optional[int]
+    max_module_blocks_sum: Optional[int]
 
 
 class ConfigJSON(TypedDict, total=False):
@@ -416,6 +438,13 @@ class Thresholds:
     max_branches: Optional[int] = 8
     max_bool_ops: Optional[int] = 2
     max_blocks: Optional[int] = 12
+    # Class/module aggregate thresholds
+    max_class_branches_sum: Optional[int] = 30
+    max_class_bool_ops_max: Optional[int] = 3
+    max_class_blocks_sum: Optional[int] = 40
+    max_module_branches_sum: Optional[int] = 120
+    max_module_bool_ops_max: Optional[int] = 3
+    max_module_blocks_sum: Optional[int] = 200
 
 
 def load_config(config_path: Optional[Path]) -> ConfigJSON:
@@ -453,6 +482,12 @@ def merge_thresholds(cfg: ConfigJSON, args: argparse.Namespace) -> Thresholds:
         max_branches=coerce(t_cfg.get("max_branches", 8)),
         max_bool_ops=coerce(t_cfg.get("max_bool_ops", 2)),
         max_blocks=coerce(t_cfg.get("max_blocks", 12)),
+        max_class_branches_sum=coerce(t_cfg.get("max_class_branches_sum", 30)),
+        max_class_bool_ops_max=coerce(t_cfg.get("max_class_bool_ops_max", 3)),
+        max_class_blocks_sum=coerce(t_cfg.get("max_class_blocks_sum", 40)),
+        max_module_branches_sum=coerce(t_cfg.get("max_module_branches_sum", 120)),
+        max_module_bool_ops_max=coerce(t_cfg.get("max_module_bool_ops_max", 3)),
+        max_module_blocks_sum=coerce(t_cfg.get("max_module_blocks_sum", 200)),
     )
     if getattr(args, "max_nesting", None) is not None:
         t.max_nesting = args.max_nesting
@@ -466,6 +501,19 @@ def merge_thresholds(cfg: ConfigJSON, args: argparse.Namespace) -> Thresholds:
         t.max_bool_ops = args.max_bool_ops
     if getattr(args, "max_blocks", None) is not None:
         t.max_blocks = args.max_blocks
+    # Class/module overrides
+    if getattr(args, "max_class_branches", None) is not None:
+        t.max_class_branches_sum = args.max_class_branches
+    if getattr(args, "max_class_bool_ops", None) is not None:
+        t.max_class_bool_ops_max = args.max_class_bool_ops
+    if getattr(args, "max_class_blocks", None) is not None:
+        t.max_class_blocks_sum = args.max_class_blocks
+    if getattr(args, "max_module_branches", None) is not None:
+        t.max_module_branches_sum = args.max_module_branches
+    if getattr(args, "max_module_bool_ops", None) is not None:
+        t.max_module_bool_ops_max = args.max_module_bool_ops
+    if getattr(args, "max_module_blocks", None) is not None:
+        t.max_module_blocks_sum = args.max_module_blocks
     return t
 
 
@@ -599,16 +647,96 @@ def _violations_for_callable(
     return []
 
 
+def _violations_for_class(module_path: str, c: "ClassMetrics", t: Thresholds) -> Iterable[Violation]:
+    # PCX007: Class Branch Sum
+    if rule_enabled(t.max_class_branches_sum) and c.conditional_branches_sum > t.max_class_branches_sum:  # type: ignore[operator]
+        yield {
+            "id": "PCX007",
+            "title": "Max class branch sum exceeded",
+            "message": f"{c.name}: branch sum {c.conditional_branches_sum} > {t.max_class_branches_sum}",
+            "location": {"path": module_path, "start": c.lineno, "end": c.end_lineno},
+            "subject": {"qualname": c.name, "kind": "class"},
+            "metrics": {"conditional_branches_sum": c.conditional_branches_sum},
+            "threshold": int(t.max_class_branches_sum or 0),
+        }
+    # PCX008: Class Max Bool Ops
+    if rule_enabled(t.max_class_bool_ops_max) and c.max_bool_ops_max > t.max_class_bool_ops_max:  # type: ignore[operator]
+        yield {
+            "id": "PCX008",
+            "title": "Max class boolean operators exceeded",
+            "message": f"{c.name}: max boolean ops {c.max_bool_ops_max} > {t.max_class_bool_ops_max}",
+            "location": {"path": module_path, "start": c.lineno, "end": c.end_lineno},
+            "subject": {"qualname": c.name, "kind": "class"},
+            "metrics": {"max_bool_ops_max": c.max_bool_ops_max},
+            "threshold": int(t.max_class_bool_ops_max or 0),
+        }
+    # PCX009: Class Block Sum
+    if rule_enabled(t.max_class_blocks_sum) and c.block_count_sum > t.max_class_blocks_sum:  # type: ignore[operator]
+        yield {
+            "id": "PCX009",
+            "title": "Max class block sum exceeded",
+            "message": f"{c.name}: block sum {c.block_count_sum} > {t.max_class_blocks_sum}",
+            "location": {"path": module_path, "start": c.lineno, "end": c.end_lineno},
+            "subject": {"qualname": c.name, "kind": "class"},
+            "metrics": {"block_count_sum": c.block_count_sum},
+            "threshold": int(t.max_class_blocks_sum or 0),
+        }
+    return []
+
+
+def _violations_for_module(m: "ModuleMetrics", t: Thresholds) -> Iterable[Violation]:
+    # PCX010: Module Branch Sum
+    if rule_enabled(t.max_module_branches_sum) and m.conditional_branches_sum > t.max_module_branches_sum:  # type: ignore[operator]
+        yield {
+            "id": "PCX010",
+            "title": "Max module branch sum exceeded",
+            "message": f"{m.path}: branch sum {m.conditional_branches_sum} > {t.max_module_branches_sum}",
+            "location": {"path": m.path, "start": 1, "end": m.total_lines},
+            "subject": {"qualname": m.path, "kind": "module"},
+            "metrics": {"conditional_branches_sum": m.conditional_branches_sum},
+            "threshold": int(t.max_module_branches_sum or 0),
+        }
+    # PCX011: Module Max Bool Ops
+    if rule_enabled(t.max_module_bool_ops_max) and m.max_bool_ops_max > t.max_module_bool_ops_max:  # type: ignore[operator]
+        yield {
+            "id": "PCX011",
+            "title": "Max module boolean operators exceeded",
+            "message": f"{m.path}: max boolean ops {m.max_bool_ops_max} > {t.max_module_bool_ops_max}",
+            "location": {"path": m.path, "start": 1, "end": m.total_lines},
+            "subject": {"qualname": m.path, "kind": "module"},
+            "metrics": {"max_bool_ops_max": m.max_bool_ops_max},
+            "threshold": int(t.max_module_bool_ops_max or 0),
+        }
+    # PCX012: Module Block Sum
+    if rule_enabled(t.max_module_blocks_sum) and m.block_count_sum > t.max_module_blocks_sum:  # type: ignore[operator]
+        yield {
+            "id": "PCX012",
+            "title": "Max module block sum exceeded",
+            "message": f"{m.path}: block sum {m.block_count_sum} > {t.max_module_blocks_sum}",
+            "location": {"path": m.path, "start": 1, "end": m.total_lines},
+            "subject": {"qualname": m.path, "kind": "module"},
+            "metrics": {"block_count_sum": m.block_count_sum},
+            "threshold": int(t.max_module_blocks_sum or 0),
+        }
+    return []
+
+
 def build_violations(
     mods: List["ModuleMetrics"], thresholds: Thresholds
 ) -> List[Violation]:
     violations: List[Violation] = []
     for m in mods:
+        # function-level
         for f in m.functions:
             violations += list(_violations_for_callable(m.path, f, thresholds))
         for c in m.classes:
             for f in c.methods:
                 violations += list(_violations_for_callable(m.path, f, thresholds))
+        # class aggregate
+        for c in m.classes:
+            violations += list(_violations_for_class(m.path, c, thresholds))
+        # module aggregate
+        violations += list(_violations_for_module(m, thresholds))
     return violations
 
 
@@ -961,6 +1089,18 @@ def format_violations_table(violations: List[Violation]) -> str:
             val = str(v.get("metrics", {}).get("max_bool_ops", ""))
         elif rule == "PCX006":
             val = str(v.get("metrics", {}).get("block_count", ""))
+        elif rule == "PCX007":
+            val = str(v.get("metrics", {}).get("conditional_branches_sum", ""))
+        elif rule == "PCX008":
+            val = str(v.get("metrics", {}).get("max_bool_ops_max", ""))
+        elif rule == "PCX009":
+            val = str(v.get("metrics", {}).get("block_count_sum", ""))
+        elif rule == "PCX010":
+            val = str(v.get("metrics", {}).get("conditional_branches_sum", ""))
+        elif rule == "PCX011":
+            val = str(v.get("metrics", {}).get("max_bool_ops_max", ""))
+        elif rule == "PCX012":
+            val = str(v.get("metrics", {}).get("block_count_sum", ""))
         thr = str(v.get("threshold", ""))
         rows.append([rule, module, qual, start, end, val, thr])
     return _format_table(headers, rows)
@@ -1086,6 +1226,37 @@ def run_cli():
         "--max-blocks",
         type=int,
         help="Override threshold for max blocks in a function/method (None disables)",
+    )
+    # Class/module aggregate threshold overrides
+    ap.add_argument(
+        "--max-class-branches",
+        type=int,
+        help="Override threshold for class branch sum (None disables)",
+    )
+    ap.add_argument(
+        "--max-class-bool-ops",
+        type=int,
+        help="Override threshold for class max boolean operators (None disables)",
+    )
+    ap.add_argument(
+        "--max-class-blocks",
+        type=int,
+        help="Override threshold for class block sum (None disables)",
+    )
+    ap.add_argument(
+        "--max-module-branches",
+        type=int,
+        help="Override threshold for module branch sum (None disables)",
+    )
+    ap.add_argument(
+        "--max-module-bool-ops",
+        type=int,
+        help="Override threshold for module max boolean operators (None disables)",
+    )
+    ap.add_argument(
+        "--max-module-blocks",
+        type=int,
+        help="Override threshold for module block sum (None disables)",
     )
     ap.add_argument("--version", action="store_true", help="Show PyCpx version")
     args = ap.parse_args()
