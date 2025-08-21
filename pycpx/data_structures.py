@@ -15,7 +15,7 @@ class SubjectKind(StrEnum):
 class ViolationId(StrEnum):
     PCX001 = "PCX001"
     PCX002 = "PCX002"
-    PCX003 = "PCX003"
+    PCX003 = "PCX003"  # Will be deprecated
     PCX004 = "PCX004"
     PCX005 = "PCX005"
     PCX006 = "PCX006"
@@ -25,6 +25,9 @@ class ViolationId(StrEnum):
     PCX010 = "PCX010"
     PCX011 = "PCX011"
     PCX012 = "PCX012"
+    # New complexity metrics
+    CCX001 = "CCX001"  # Cyclomatic Complexity
+    COG001 = "COG001"  # Cognitive Complexity
 
 
 @dataclass
@@ -40,6 +43,9 @@ class FunctionMetrics:
     block_count: int
     is_method: bool
     is_async: bool
+    # New complexity metrics
+    cyclomatic_complexity: int
+    cognitive_complexity: int
     class_name: Optional[str] = None
 
     @property
@@ -108,6 +114,9 @@ class Thresholds:
     max_module_branches_sum: Optional[int] = 120
     max_module_bool_ops_max: Optional[int] = 3
     max_module_blocks_sum: Optional[int] = 200
+    # New complexity thresholds
+    max_cyclomatic_complexity: Optional[int] = 10
+    max_cognitive_complexity: Optional[int] = 15
 
 
 # Typed structures for machine-readable outputs
@@ -132,6 +141,9 @@ class ViolationMetrics(TypedDict, total=False):
     conditional_branches_sum: int
     max_bool_ops_max: int
     block_count_sum: int
+    # New complexity metrics
+    cyclomatic_complexity: int
+    cognitive_complexity: int
 
 
 class Violation(TypedDict):
@@ -158,6 +170,9 @@ class FunctionJSON(TypedDict):
     is_async: bool
     class_name: Optional[str]
     scope_lines: int
+    # New complexity metrics
+    cyclomatic_complexity: int
+    cognitive_complexity: int
 
 
 class ClassJSON(TypedDict):
@@ -221,6 +236,9 @@ class ConfigThresholds(TypedDict, total=False):
     max_module_branches_sum: Optional[int]
     max_module_bool_ops_max: Optional[int]
     max_module_blocks_sum: Optional[int]
+    # New complexity thresholds
+    max_cyclomatic_complexity: Optional[int]
+    max_cognitive_complexity: Optional[int]
 
 
 class ConfigJSON(TypedDict, total=False):

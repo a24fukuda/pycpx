@@ -1,6 +1,6 @@
 """Violation detection and reporting"""
 
-from typing import Any, Dict, Iterable, List, Optional, cast
+from typing import Iterable, List, Optional, cast
 
 from .data_structures import (
     ClassMetrics,
@@ -27,7 +27,7 @@ def _create_function_violation(
     module_path: str,
     f: FunctionMetrics,
     actual_value: int,
-    threshold: int
+    threshold: int,
 ) -> Violation:
     """Create a function/method violation"""
     return {
@@ -49,18 +49,88 @@ def _violations_for_callable(
 ) -> Iterable[Violation]:
     """Check function/method violations"""
     checks = [
-        (t.max_nesting, f.max_nesting_depth, ViolationId.PCX001, "Max nesting depth exceeded", "max_nesting_depth", "nesting depth"),
-        (t.max_scope, f.scope_lines, ViolationId.PCX002, "Max scope lines exceeded", "scope_lines", "scope lines"),
-        (t.max_inner, f.max_inner_block_lines, ViolationId.PCX003, "Max inner block lines exceeded", "max_inner_block_lines", "inner block lines"),
-        (t.max_branches, f.conditional_branches, ViolationId.PCX004, "Max conditional branches exceeded", "conditional_branches", "conditional branches"),
-        (t.max_bool_ops, f.max_bool_ops, ViolationId.PCX005, "Max boolean operators in expression exceeded", "max_bool_ops", "max boolean ops"),
-        (t.max_blocks, f.block_count, ViolationId.PCX006, "Max blocks exceeded", "block_count", "blocks"),
+        (
+            t.max_nesting,
+            f.max_nesting_depth,
+            ViolationId.PCX001,
+            "Max nesting depth exceeded",
+            "max_nesting_depth",
+            "nesting depth",
+        ),
+        (
+            t.max_scope,
+            f.scope_lines,
+            ViolationId.PCX002,
+            "Max scope lines exceeded",
+            "scope_lines",
+            "scope lines",
+        ),
+        (
+            t.max_inner,
+            f.max_inner_block_lines,
+            ViolationId.PCX003,
+            "Max inner block lines exceeded",
+            "max_inner_block_lines",
+            "inner block lines",
+        ),
+        (
+            t.max_branches,
+            f.conditional_branches,
+            ViolationId.PCX004,
+            "Max conditional branches exceeded",
+            "conditional_branches",
+            "conditional branches",
+        ),
+        (
+            t.max_bool_ops,
+            f.max_bool_ops,
+            ViolationId.PCX005,
+            "Max boolean operators in expression exceeded",
+            "max_bool_ops",
+            "max boolean ops",
+        ),
+        (
+            t.max_blocks,
+            f.block_count,
+            ViolationId.PCX006,
+            "Max blocks exceeded",
+            "block_count",
+            "blocks",
+        ),
+        # New complexity metrics
+        (
+            t.max_cyclomatic_complexity,
+            f.cyclomatic_complexity,
+            ViolationId.CCX001,
+            "Cyclomatic complexity exceeded",
+            "cyclomatic_complexity",
+            "cyclomatic complexity",
+        ),
+        (
+            t.max_cognitive_complexity,
+            f.cognitive_complexity,
+            ViolationId.COG001,
+            "Cognitive complexity exceeded",
+            "cognitive_complexity",
+            "cognitive complexity",
+        ),
     ]
-    
+
     for threshold, actual, violation_id, title, metric_key, metric_display in checks:
-        if rule_enabled(threshold) and actual is not None and actual > cast(int, threshold):
+        if (
+            rule_enabled(threshold)
+            and actual is not None
+            and actual > cast(int, threshold)
+        ):
             yield _create_function_violation(
-                violation_id, title, metric_key, metric_display, module_path, f, actual, cast(int, threshold)
+                violation_id,
+                title,
+                metric_key,
+                metric_display,
+                module_path,
+                f,
+                actual,
+                cast(int, threshold),
             )
 
 

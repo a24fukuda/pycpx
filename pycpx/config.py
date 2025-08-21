@@ -41,7 +41,7 @@ def _load_toml_config(path: Path) -> ConfigJSON:
     try:
         if sys.version_info >= (3, 11):
             import tomllib  # type: ignore[attr-defined]
-            
+
             data = tomllib.loads(path.read_text(encoding="utf-8"))
             tool = cast(Dict[str, Any], data.get("tool") or {})
             section = cast(Dict[str, Any], tool.get("pycpx") or {})
@@ -57,7 +57,7 @@ def load_config(config_path: Optional[Path]) -> ConfigJSON:
     if config_path:
         if not config_path.exists():
             return cast(ConfigJSON, {})
-        
+
         if config_path.suffix.lower() == ".json":
             return _load_json_config(config_path)
         if config_path.suffix.lower() == ".toml":
@@ -69,11 +69,11 @@ def load_config(config_path: Optional[Path]) -> ConfigJSON:
     json_path = cwd / ".pycpx.json"
     if json_path.exists():
         return _load_json_config(json_path)
-    
+
     pyproj = cwd / "pyproject.toml"
     if pyproj.exists():
         return _load_toml_config(pyproj)
-    
+
     return cast(ConfigJSON, {})
 
 
@@ -102,6 +102,9 @@ def merge_thresholds(cfg: ConfigJSON, args: argparse.Namespace) -> Thresholds:
         max_module_branches_sum=coerce(t_cfg.get("max_module_branches_sum", 120)),
         max_module_bool_ops_max=coerce(t_cfg.get("max_module_bool_ops_max", 3)),
         max_module_blocks_sum=coerce(t_cfg.get("max_module_blocks_sum", 200)),
+        # New complexity thresholds
+        max_cyclomatic_complexity=coerce(t_cfg.get("max_cyclomatic_complexity", 10)),
+        max_cognitive_complexity=coerce(t_cfg.get("max_cognitive_complexity", 15)),
     )
 
     # CLI argument overrides
@@ -118,6 +121,9 @@ def merge_thresholds(cfg: ConfigJSON, args: argparse.Namespace) -> Thresholds:
         ("max_module_branches", "max_module_branches_sum"),
         ("max_module_bool_ops", "max_module_bool_ops_max"),
         ("max_module_blocks", "max_module_blocks_sum"),
+        # New complexity overrides
+        ("max_cyclomatic_complexity", "max_cyclomatic_complexity"),
+        ("max_cognitive_complexity", "max_cognitive_complexity"),
     ]
 
     for arg_name, threshold_attr in cli_overrides:
@@ -133,18 +139,16 @@ def merge_excludes(
     """Merge exclude directories and include_hidden settings"""
     exclude_dirs_cfg = None
     include_hidden_cfg = None
-    
+
     # Handle new 'exclude' field (preferred)
     if isinstance(cfg.get("exclude"), list):
-        exclude_dirs_cfg = [
-            str(x) for x in cast(List[Any], cfg.get("exclude", []))
-        ]
+        exclude_dirs_cfg = [str(x) for x in cast(List[Any], cfg.get("exclude", []))]
     # Fall back to legacy 'exclude_dirs' for backward compatibility
     elif isinstance(cfg.get("exclude_dirs"), list):
         exclude_dirs_cfg = [
             str(x) for x in cast(List[Any], cfg.get("exclude_dirs", []))
         ]
-    
+
     if "include_hidden" in cfg:
         include_hidden_cfg = bool(cast(Any, cfg["include_hidden"]))
     exclude_dirs = exclude_dirs_cfg or None

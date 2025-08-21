@@ -66,10 +66,13 @@ CLI 引数または設定ファイルで上書きできます。`null` を設定
     "max_module_bool_ops_max": 3,
     "max_module_blocks_sum": 200
   },
-  "exclude_dirs": [".git", "dist", "build", "venv", ".venv"],
+  "exclude": [".git", "dist", "build", "venv", ".venv"],
+  "include": ["src", "app"],
   "include_hidden": false
 }
 ```
+
+**注意**: `exclude_dirs` は後方互換性のため引き続きサポートされますが、新しい `exclude` フィールドの使用を推奨します。
 
 CLI 引数は設定ファイルの値を上書きします。
 
@@ -80,7 +83,8 @@ CLI 引数は設定ファイルの値を上書きします。
 ```toml
 [tool.pycpx]
 include_hidden = false
-exclude_dirs = [".git", "dist", "build"]
+exclude = [".git", "dist", "build", ".venv", "venv"]
+include = ["src", "app"]  # オプション: 対象ディレクトリを限定
 
 [tool.pycpx.thresholds]
 max_nesting = 4
@@ -114,17 +118,26 @@ max_module_blocks_sum = 200
   - `max_module_branches_sum` (integer | null, default: 120)
   - `max_module_bool_ops_max` (integer | null, default: 3)
   - `max_module_blocks_sum` (integer | null, default: 200)
+  - **`max_cyclomatic_complexity` (integer | null, default: 10)**
+  - **`max_cognitive_complexity` (integer | null, default: 15)**
   - 備考: `null` を指定すると該当ルールを無効化。
-- `exclude_dirs` (string[])
+- `exclude_dirs` (string[]) **[非推奨]**
+  - 後方互換性のため引き続きサポート。新規では `exclude` を使用。
+- `exclude` (string[])
   - 例: `[".git", "dist", "build", ".venv", "venv"]`
   - 既定: ツール内のデフォルトに加え、ここで指定した値を使用。
+- `include` (string[]) **[オプション]**
+  - 例: `["src", "app"]`
+  - 指定した場合、これらのディレクトリ内のファイルのみを解析対象とする。
+  - 未指定の場合は全ディレクトリが対象（excludeで除外されるものを除く）。
 - `include_hidden` (boolean, default: false)
 
 #### 優先順位とマージ規則
 
-- 読み込み順: `--config PATH` 指定があればそのファイル、無ければカレントの `.pycpx.json` を探す。
+- 読み込み順: `--config PATH` 指定があればそのファイル、無ければカレントの `.pycpx.json` → `pyproject.toml` の順で探す。
 - CLI は設定ファイルを上書き（しきい値）。
-- 除外ディレクトリはマージ（設定ファイルの `exclude_dirs` に `--exclude-dir` で追加）。
+- 除外ディレクトリはマージ（設定ファイルの `exclude`（または `exclude_dirs`）に `--exclude-dir` で追加）。
+- `exclude` フィールドは `exclude_dirs` より優先される（両方指定された場合）。
 - `include_hidden` は論理和（設定ファイルか CLI のどちらかが true なら有効）。
 
 ### 違反出力
@@ -132,7 +145,7 @@ max_module_blocks_sum = 200
 - 表形式: テーブル出力の末尾に「Violations」テーブルを表示（違反がある場合）。
 - JSON: ルートに `violations` 配列を含める。
   - 形式: `{ id, title, message, location { path, start, end }, subject { qualname, kind }, metrics { ... }, threshold }`
-  - ルールID: `PCX001`(MaxNesting), `PCX002`(MaxScopeLines), `PCX003`(MaxInnerBlock), `PCX004`(MaxBranches), `PCX005`(MaxBoolOps), `PCX006`(MaxBlocks), `PCX007`(ClassBranchSum), `PCX008`(ClassMaxBoolOps), `PCX009`(ClassBlockSum), `PCX010`(ModuleBranchSum), `PCX011`(ModuleMaxBoolOps), `PCX012`(ModuleBlockSum)
+  - ルールID: `PCX001`(MaxNesting), `PCX002`(MaxScopeLines), `PCX003`(MaxInnerBlock), `PCX004`(MaxBranches), `PCX005`(MaxBoolOps), `PCX006`(MaxBlocks), `PCX007`(ClassBranchSum), `PCX008`(ClassMaxBoolOps), `PCX009`(ClassBlockSum), `PCX010`(ModuleBranchSum), `PCX011`(ModuleMaxBoolOps), `PCX012`(ModuleBlockSum), `CCX001`(CyclomaticComplexity), `COG001`(CognitiveComplexity)
 
 ### 終了コード
 
@@ -189,6 +202,19 @@ max_module_blocks_sum = 200
 - 対象: `if`, `for`/`async for`, `while`, `with`/`async with`, `try`, `match`。
 - `elif` は `if` の連鎖として独立の `if` ノードとして数えられるため、各 `elif` も 1 として加算。`else`/`finally` は加算しない。
 
+### サイクロマティック複雑度（関数/メソッド）
+McCabeの公式に基づく複雑度指標：
+- 基本値: 1（関数自体）
+- 判定ノード: `if`, `elif`, `while`, `for`/`async for`, `try` の `except`/`except*`, `match` の `case`, 条件式 `IfExp`, 三項演算子, 短絡評価の `and`/`or` に対して +1
+- 内包表記の条件: リスト内包・辞書内包・集合内包・ジェネレータ式内の `if` 条件に対して +1
+- 計算式: 判定ノード数 + 1
+
+### 認知的複雑度（関数/メソッド）
+SonarSourceの定義に基づくネスト重み付き複雑度指標：
+- 基本構造（ネストレベル 0）: `if`, `elif`, `while`, `for`/`async for`, `try` の `except`/`except*`, `match` の `case`, 条件式 `IfExp`, 三項演算子, 短絡評価の `and`/`or`, 内包表記条件 に対して +1
+- ネスト加重: 各構造がネストレベル n にある場合、基本値に加えて +n
+- ネストレベル計算: 関数・クラス定義、`else`/`elif`/`finally` は除外し、制御構造のみを計算対象とする
+
 ---
 
 ## ネスト深さの定義
@@ -211,6 +237,22 @@ max_module_blocks_sum = 200
 - `--include-hidden` : 隠しディレクトリを含める
 - `--exclude-dir NAME` : 除外するディレクトリを指定（複数指定可能）
 - `--version` : バージョン表示（例: `PyCpx 1.0.0`）
+
+### 実行方法
+
+PyCpxは以下の方法で実行できます：
+
+1. **コマンドラインツールとして** (推奨)
+   ```bash
+   pycpx .
+   pycpx src/ --json
+   ```
+
+2. **Pythonモジュールとして**
+   ```bash
+   python -m pycpx .
+   python -m pycpx src/ --by-method
+   ```
 
 ### 出力例（モジュール単位）
 
@@ -235,6 +277,17 @@ Module          | QualName         | LineStart | LineEnd | ScopeLines | MaxNest 
 ----------------+------------------+-----------+---------+------------+---------+---------------+--------------+-----------+-------
 src/example.py  | Parser.parse     |        10 |      30 |         21 |       3 |            12 |            4 |         2 |     7
 ```
+
+---
+
+## 型安全性
+
+PyCpxは内部的にStrEnumを使用して型安全性を確保しています：
+
+- **SubjectKind**: `"method"`, `"function"`, `"class"`, `"module"`
+- **ViolationId**: `"PCX001"` から `"PCX012"` までの違反ID
+
+これにより、JSON出力の一貫性と型チェックの精度が向上しています。
 
 ---
 

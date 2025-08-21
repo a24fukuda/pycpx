@@ -8,6 +8,8 @@ from .ast_helpers import (
     _max_bool_ops_in_expr,
     block_count,
     conditional_branches_count,
+    count_cognitive_complexity,
+    count_cyclomatic_complexity,
     max_inner_block_lines,
     max_nesting_depth_in_body,
     node_span,
@@ -37,6 +39,9 @@ class Analyzer(ast.NodeVisitor):
         mx_blk = max_inner_block_lines(node, self.source)
         cond = conditional_branches_count(node)
         max_bool = _max_bool_ops_in_expr(node)
+        # Calculate new complexity metrics
+        cc = count_cyclomatic_complexity(node)
+        cognitive = count_cognitive_complexity(node)
 
         return FunctionMetrics(
             qualname=self._qual(node.name),
@@ -50,6 +55,8 @@ class Analyzer(ast.NodeVisitor):
             block_count=block_count(node),
             is_method=bool(self._class_stack),
             is_async=is_async,
+            cyclomatic_complexity=cc,
+            cognitive_complexity=cognitive,
             class_name=self._class_stack[-1] if self._class_stack else None,
         )
 

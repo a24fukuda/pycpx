@@ -7,10 +7,10 @@ from .data_structures import ModuleMetrics, ProjectSummary
 
 
 def iter_python_files(
-    root: Path, 
-    include_hidden: bool = False, 
+    root: Path,
+    include_hidden: bool = False,
     exclude_dirs: Optional[List[str]] = None,
-    include_dirs: Optional[List[str]] = None
+    include_dirs: Optional[List[str]] = None,
 ):
     """Iterate over Python files in a directory tree"""
     if exclude_dirs is None:
@@ -27,19 +27,19 @@ def iter_python_files(
             ".mypy_cache",
             ".pytest_cache",
         ]
-    
+
     for p in root.rglob("*.py"):
         parts = p.parts
         if not include_hidden and any(part.startswith(".") for part in parts):
             continue
         if any(seg in exclude_dirs for seg in parts):
             continue
-        
+
         # If include_dirs is specified, only include files in those directories
         if include_dirs is not None:
             if not any(seg in include_dirs for seg in parts):
                 continue
-        
+
         yield p
 
 

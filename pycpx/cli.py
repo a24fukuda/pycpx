@@ -116,11 +116,25 @@ def create_argument_parser() -> argparse.ArgumentParser:
         help="Override threshold for module block sum (None disables)",
     )
 
+    # New complexity metrics
+    ap.add_argument(
+        "--max-cyclomatic-complexity",
+        type=int,
+        help="Override threshold for cyclomatic complexity (None disables)",
+    )
+    ap.add_argument(
+        "--max-cognitive-complexity",
+        type=int,
+        help="Override threshold for cognitive complexity (None disables)",
+    )
+
     ap.add_argument("--version", action="store_true", help="Show PyCpx version")
     return ap
 
 
-def get_python_files(root_path: str, include_hidden: bool, exclude_dirs, include_dirs=None) -> List[Path]:
+def get_python_files(
+    root_path: str, include_hidden: bool, exclude_dirs, include_dirs=None
+) -> List[Path]:
     """Get list of Python files to analyze"""
     root = Path(root_path)
     if root.is_file() and root.suffix == ".py":
@@ -182,47 +196,68 @@ def run_cli():
         print("PyCpx 1.0.0")
         return
 
-    # Load configuration
     cfg = load_config(Path(args.config) if args.config else None)
+    modules = _analyze_project(cfg, args)
 
-    # Resolve excludes and include_hidden
+    if not modules:
+        return
+
+    _output_results(modules, cfg, args)
+
+
+def _analyze_project(cfg, args):
+    """Analyze Python files in the project"""
     exclude_dirs, include_hidden_cfg = merge_excludes(cfg, args)
-    
-    # Get include directories if specified in config
-    include_dirs = None
-    if "include" in cfg and isinstance(cfg.get("include"), list):
-        include_dirs = [str(x) for x in cfg["include"]]
+    include_dirs = _get_include_dirs(cfg)
 
-    # Get files to analyze
     files = get_python_files(
-        args.path, args.include_hidden or bool(include_hidden_cfg), exclude_dirs, include_dirs
+        args.path,
+        args.include_hidden or bool(include_hidden_cfg),
+        exclude_dirs,
+        include_dirs,
     )
 
     if not files:
         print("No Python files found.")
-        return
+        return None
 
-    # Analyze files
     modules = analyze_files(files)
-
     if not modules:
         print("No Python files analyzed.")
-        return
+        return None
 
-    # Build violations according to thresholds
+    return modules
+
+
+def _get_include_dirs(cfg):
+    """Get include directories from config"""
+    if "include" in cfg and isinstance(cfg.get("include"), list):
+        return [str(x) for x in cfg["include"]]
+    return None
+
+
+def _output_results(modules, cfg, args):
+    """Output analysis results"""
     thresholds = merge_thresholds(cfg, args)
     violations = build_violations(modules, thresholds)
 
-    # Output results
     if args.json_out:
-        data = to_jsonable(modules, include_details=args.details, violations=violations)
-        print(json.dumps(data, ensure_ascii=False, indent=2))
-        if violations:
-            sys.exit(2)
-        return
+        _output_json(modules, args, violations)
+    else:
+        _output_table(modules, args, violations)
 
+
+def _output_json(modules, args, violations):
+    """Output JSON format results"""
+    data = to_jsonable(modules, include_details=args.details, violations=violations)
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+    if violations:
+        sys.exit(2)
+
+
+def _output_table(modules, args, violations):
+    """Output table format results"""
     print_table_output(modules, args)
-
     if violations:
         print("\nViolations:")
         print(format_violations_table(violations))

@@ -104,6 +104,8 @@ def format_method_table(mods: List[ModuleMetrics]) -> str:
         "CondBranches",
         "MaxBoolOps",
         "Blocks",
+        "CyclomaticCC",
+        "CognitiveCC",
     ]
     rows: List[List[str]] = []
 
@@ -120,6 +122,8 @@ def format_method_table(mods: List[ModuleMetrics]) -> str:
                 str(f.conditional_branches),
                 str(f.max_bool_ops),
                 str(f.block_count),
+                str(f.cyclomatic_complexity),
+                str(f.cognitive_complexity),
             ]
         )
 

@@ -12,60 +12,84 @@ def node_span(node: ast.AST, source: Optional[str] = None) -> Tuple[int, int]:
     end = getattr(node, "end_lineno", None)
     if end is not None:
         return start, end
+    return _calculate_max_end(node, source, start)
+
+
+def _calculate_max_end(
+    node: ast.AST, source: Optional[str], start: int
+) -> Tuple[int, int]:
+    """Calculate maximum end line for a node by walking its children"""
     max_end = start
     for child in ast.walk(node):
-        cstart = getattr(child, "lineno", None)
-        cend = getattr(child, "end_lineno", None)
-        if cstart is not None:
-            if cend is None and source is not None:
-                seg = ast.get_source_segment(source, child)
-                if seg is not None:
-                    cend = cstart + len(seg.splitlines()) - 1
-            if cend is None:
-                cend = cstart
-            if cend > max_end:
-                max_end = cend
+        max_end = max(max_end, _get_child_end_line(child, source))
     return start, max_end
+
+
+def _get_child_end_line(child: ast.AST, source: Optional[str]) -> int:
+    """Get end line number for a child node"""
+    cstart = getattr(child, "lineno", None)
+    if cstart is None:
+        return 0
+
+    cend = getattr(child, "end_lineno", None)
+    if cend is not None:
+        return cend
+
+    if source is not None:
+        seg = ast.get_source_segment(source, child)
+        if seg is not None:
+            return cstart + len(seg.splitlines()) - 1
+
+    return cstart
 
 
 def max_nesting_depth_in_body(nodes: Iterable[ast.stmt]) -> int:
     """Calculate maximum nesting depth in a list of statements"""
+    return max((_depth_stmt(s) for s in nodes), default=0)
 
-    def depth_stmt(stmt: ast.stmt) -> int:
-        if isinstance(stmt, ast.If):
-            bodies = [stmt.body, stmt.orelse]
-            return 1 + max(
-                (max_nesting_depth_in_body(b) for b in bodies if b), default=0
-            )
-        if isinstance(stmt, (ast.For, ast.AsyncFor, ast.While)):
-            bodies = [stmt.body, stmt.orelse]
-            return 1 + max(
-                (max_nesting_depth_in_body(b) for b in bodies if b), default=0
-            )
-        if isinstance(stmt, (ast.With, ast.AsyncWith)):
-            return 1 + max_nesting_depth_in_body(stmt.body)
-        if isinstance(stmt, ast.Try):
-            parts = [stmt.body, stmt.finalbody, stmt.orelse]
-            parts += [h.body for h in stmt.handlers]
-            return 1 + max(
-                (max_nesting_depth_in_body(p) for p in parts if p), default=0
-            )
-        if hasattr(ast, "Match") and isinstance(stmt, ast.Match):
-            return 1 + max(
-                (max_nesting_depth_in_body(c.body) for c in stmt.cases if c.body),
-                default=0,
-            )
-        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            return max_nesting_depth_in_body(stmt.body)
-        if isinstance(stmt, ast.ClassDef):
-            return max((max_nesting_depth_in_body([b]) for b in stmt.body), default=0)
-        return 0
 
-    max_depth = 0
-    for s in nodes:
-        d = depth_stmt(s)
-        max_depth = d if d > max_depth else max_depth
-    return max_depth
+def _depth_stmt(stmt: ast.stmt) -> int:
+    """Calculate nesting depth for a single statement"""
+    if isinstance(stmt, ast.If):
+        return _depth_conditional_stmt(stmt)
+    if isinstance(stmt, (ast.For, ast.AsyncFor, ast.While)):
+        return _depth_loop_stmt(stmt)
+    if isinstance(stmt, (ast.With, ast.AsyncWith)):
+        return 1 + max_nesting_depth_in_body(stmt.body)
+    if isinstance(stmt, ast.Try):
+        return _depth_try_stmt(stmt)
+    if hasattr(ast, "Match") and isinstance(stmt, ast.Match):
+        return _depth_match_stmt(stmt)
+    if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return max_nesting_depth_in_body(stmt.body)
+    return 0
+
+
+def _depth_conditional_stmt(stmt: ast.If) -> int:
+    """Calculate depth for conditional statements"""
+    bodies = [stmt.body, stmt.orelse]
+    return 1 + max((max_nesting_depth_in_body(b) for b in bodies if b), default=0)
+
+
+def _depth_loop_stmt(stmt: Union[ast.For, ast.AsyncFor, ast.While]) -> int:
+    """Calculate depth for loop statements"""
+    bodies = [stmt.body, stmt.orelse]
+    return 1 + max((max_nesting_depth_in_body(b) for b in bodies if b), default=0)
+
+
+def _depth_try_stmt(stmt: ast.Try) -> int:
+    """Calculate depth for try statements"""
+    parts = [stmt.body, stmt.finalbody, stmt.orelse]
+    parts += [h.body for h in stmt.handlers]
+    return 1 + max((max_nesting_depth_in_body(p) for p in parts if p), default=0)
+
+
+def _depth_match_stmt(stmt: ast.Match) -> int:
+    """Calculate depth for match statements"""
+    return 1 + max(
+        (max_nesting_depth_in_body(c.body) for c in stmt.cases if c.body),
+        default=0,
+    )
 
 
 BLOCK_NODE_TYPES = (
@@ -211,3 +235,251 @@ def block_count(node: ast.AST) -> int:
     v = V(node)
     v.visit(node)
     return v.count
+
+
+def count_cyclomatic_complexity(
+    node: Union[ast.FunctionDef, ast.AsyncFunctionDef],
+) -> int:
+    """Calculate cyclomatic complexity using McCabe's formula: CC = E - N + 2P
+
+    For a single function, P = 1, so CC = Decision points + 1
+    Decision points include: if, elif, for, while, try, except, with, match/case,
+    logical operators (and, or), conditional expressions, list/dict/set comprehensions
+    """
+
+    class CCVisitor(ast.NodeVisitor):
+        def __init__(self, root: Union[ast.FunctionDef, ast.AsyncFunctionDef]):
+            self.root = root
+            self.complexity = 1  # Base complexity is 1
+
+        def visit_If(self, node: ast.If):
+            self.complexity += 1
+            self.generic_visit(node)
+
+        def visit_While(self, node: ast.While):
+            self.complexity += 1
+            self.generic_visit(node)
+
+        def visit_For(self, node: ast.For):
+            self.complexity += 1
+            self.generic_visit(node)
+
+        def visit_AsyncFor(self, node: ast.AsyncFor):
+            self.complexity += 1
+            self.generic_visit(node)
+
+        def visit_Try(self, node: ast.Try):
+            # Each except handler adds 1
+            self.complexity += len(node.handlers)
+            self.generic_visit(node)
+
+        def visit_With(self, node: ast.With):
+            self.complexity += 1
+            self.generic_visit(node)
+
+        def visit_AsyncWith(self, node: ast.AsyncWith):
+            self.complexity += 1
+            self.generic_visit(node)
+
+        def visit_Match(self, node: ast.Match):
+            # Each case adds 1
+            self.complexity += len(node.cases)
+            self.generic_visit(node)
+
+        def visit_BoolOp(self, node: ast.BoolOp):
+            # Each and/or operator adds 1
+            self.complexity += len(node.values) - 1
+            self.generic_visit(node)
+
+        def visit_IfExp(self, node: ast.IfExp):
+            # Conditional expression (ternary) adds 1
+            self.complexity += 1
+            self.generic_visit(node)
+
+        def visit_ListComp(self, node: ast.ListComp):
+            # Each comprehension adds complexity for conditions
+            for gen in node.generators:
+                if gen.ifs:
+                    self.complexity += len(gen.ifs)
+            self.generic_visit(node)
+
+        def visit_SetComp(self, node: ast.SetComp):
+            for gen in node.generators:
+                if gen.ifs:
+                    self.complexity += len(gen.ifs)
+            self.generic_visit(node)
+
+        def visit_DictComp(self, node: ast.DictComp):
+            for gen in node.generators:
+                if gen.ifs:
+                    self.complexity += len(gen.ifs)
+            self.generic_visit(node)
+
+        def visit_GeneratorExp(self, node: ast.GeneratorExp):
+            for gen in node.generators:
+                if gen.ifs:
+                    self.complexity += len(gen.ifs)
+            self.generic_visit(node)
+
+        # Don't visit nested functions/classes
+        def visit_FunctionDef(self, node: ast.FunctionDef):
+            if node is self.root:
+                self.generic_visit(node)
+
+        def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef):
+            if node is self.root:
+                self.generic_visit(node)
+
+        def visit_ClassDef(self, node: ast.ClassDef):
+            return
+
+    visitor = CCVisitor(node)
+    visitor.visit(node)
+    return visitor.complexity
+
+
+def count_cognitive_complexity(
+    node: Union[ast.FunctionDef, ast.AsyncFunctionDef],
+) -> int:
+    """Calculate cognitive complexity based on SonarSource's definition
+
+    Cognitive complexity considers nesting level as a multiplier for complexity.
+    Base increment rules:
+    - if, elif, else: +1 (+nesting for if/elif)
+    - switch/match cases: +1 each
+    - for, while: +1 (+nesting)
+    - try/catch: +1 per catch (+nesting)
+    - Logical operators: +1 each
+    - Recursion: +1
+    - Lambdas: +nesting
+    - Jumps (break, continue): +1
+    """
+
+    class CognitiveVisitor(ast.NodeVisitor):
+        def __init__(self, root: Union[ast.FunctionDef, ast.AsyncFunctionDef]):
+            self.root = root
+            self.complexity = 0
+            self.nesting_level = 0
+            self.root_name = root.name
+
+        def _increment(self, base: int = 1, use_nesting: bool = True):
+            """Increment complexity considering nesting level"""
+            if use_nesting:
+                self.complexity += base + self.nesting_level
+            else:
+                self.complexity += base
+
+        def visit_If(self, node: ast.If):
+            self._increment()  # if gets +1 + nesting
+
+            self.nesting_level += 1
+            self.visit(node.test)
+            for stmt in node.body:
+                self.visit(stmt)
+            self.nesting_level -= 1
+
+            self._handle_orelse(node.orelse)
+
+        def _handle_orelse(self, orelse):
+            """Handle elif and else clauses"""
+            if not orelse:
+                return
+
+            if len(orelse) == 1 and isinstance(orelse[0], ast.If):
+                # elif clause
+                self._increment()
+                self.nesting_level += 1
+                self.visit(orelse[0])
+                self.nesting_level -= 1
+            else:
+                # else clause
+                self._increment(use_nesting=False)
+                for stmt in orelse:
+                    self.visit(stmt)
+
+        def visit_While(self, node: ast.While):
+            self._increment()
+            self.nesting_level += 1
+            self.generic_visit(node)
+            self.nesting_level -= 1
+
+        def visit_For(self, node: ast.For):
+            self._increment()
+            self.nesting_level += 1
+            self.generic_visit(node)
+            self.nesting_level -= 1
+
+        def visit_AsyncFor(self, node: ast.AsyncFor):
+            self._increment()
+            self.nesting_level += 1
+            self.generic_visit(node)
+            self.nesting_level -= 1
+
+        def visit_Try(self, node: ast.Try):
+            # Each except handler adds complexity
+            for handler in node.handlers:
+                self._increment()
+                self.nesting_level += 1
+                self.visit(handler)
+                self.nesting_level -= 1
+
+            # Visit try body without incrementing nesting
+            for stmt in node.body:
+                self.visit(stmt)
+
+            # Visit finally without incrementing
+            for stmt in node.finalbody:
+                self.visit(stmt)
+
+        def visit_Match(self, node: ast.Match):
+            # Each case adds 1
+            for case in node.cases:
+                self._increment()
+                self.nesting_level += 1
+                self.visit(case)
+                self.nesting_level -= 1
+
+        def visit_BoolOp(self, node: ast.BoolOp):
+            # Each logical operator sequence adds 1
+            self._increment(use_nesting=False)
+            self.generic_visit(node)
+
+        def visit_Lambda(self, node: ast.Lambda):
+            # Lambda adds nesting level
+            self._increment(base=0, use_nesting=True)
+            self.generic_visit(node)
+
+        def visit_Call(self, node: ast.Call):
+            # Check for recursion
+            if isinstance(node.func, ast.Name) and node.func.id == self.root_name:
+                self._increment(use_nesting=False)
+            elif (
+                isinstance(node.func, ast.Attribute)
+                and node.func.attr == self.root_name
+            ):
+                self._increment(use_nesting=False)
+            self.generic_visit(node)
+
+        def visit_Break(self, node: ast.Break):
+            self._increment(use_nesting=False)
+
+        def visit_Continue(self, node: ast.Continue):
+            self._increment(use_nesting=False)
+
+        # Don't visit nested functions/classes
+        def visit_FunctionDef(self, node: ast.FunctionDef):
+            if node is self.root:
+                for stmt in node.body:
+                    self.visit(stmt)
+
+        def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef):
+            if node is self.root:
+                for stmt in node.body:
+                    self.visit(stmt)
+
+        def visit_ClassDef(self, node: ast.ClassDef):
+            return
+
+    visitor = CognitiveVisitor(node)
+    visitor.visit(node)
+    return visitor.complexity
