@@ -193,11 +193,16 @@ class OutputJSON(TypedDict, total=False):
 
 # Configuration file structures
 class ConfigThresholds(TypedDict, total=False):
+    # Legacy fields
     max_nesting: Optional[int]
     max_scope: Optional[int]
     max_bool_ops: Optional[int]
     max_class_bool_ops_max: Optional[int]
     max_module_bool_ops_max: Optional[int]
+    # New scope threshold fields
+    max_function_scope: Optional[int]
+    max_class_scope: Optional[int]
+    max_module_scope: Optional[int]
     # Complexity thresholds
     max_cyclomatic_complexity: Optional[int]
     max_cognitive_complexity: Optional[int]

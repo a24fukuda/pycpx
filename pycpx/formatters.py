@@ -14,9 +14,13 @@ from .utils import summarize_project
 
 def _format_table(headers: List[str], rows: List[List[str]]) -> str:
     """Format data as a table"""
-    widths = [
-        max(len(h), *(len(r[i]) for r in rows or [[]])) for i, h in enumerate(headers)
-    ]
+    if not rows:
+        # For empty rows, just use header lengths
+        widths = [len(h) for h in headers]
+    else:
+        widths = [
+            max(len(h), *(len(r[i]) for r in rows)) for i, h in enumerate(headers)
+        ]
 
     def fmt_row(cols):
         return " | ".join(c.ljust(widths[i]) for i, c in enumerate(cols))
