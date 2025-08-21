@@ -1,13 +1,16 @@
 """Violation detection and reporting"""
 
-from typing import Iterable, List, Optional, cast
+from typing import Any, Dict, Iterable, List, Optional, cast
 
 from .data_structures import (
     ClassMetrics,
     FunctionMetrics,
     ModuleMetrics,
+    SubjectKind,
     Thresholds,
     Violation,
+    ViolationId,
+    ViolationMetrics,
 )
 
 
@@ -16,117 +19,49 @@ def rule_enabled(v: Optional[int]) -> bool:
     return v is not None and v >= 0
 
 
+def _create_function_violation(
+    violation_id: ViolationId,
+    title: str,
+    metric_key: str,
+    metric_display: str,
+    module_path: str,
+    f: FunctionMetrics,
+    actual_value: int,
+    threshold: int
+) -> Violation:
+    """Create a function/method violation"""
+    return {
+        "id": violation_id,
+        "title": title,
+        "message": f"{f.qualname}: {metric_display} {actual_value} > {threshold}",
+        "location": {"path": module_path, "start": f.lineno, "end": f.end_lineno},
+        "subject": {
+            "qualname": f.qualname,
+            "kind": SubjectKind.METHOD if f.is_method else SubjectKind.FUNCTION,
+        },
+        "metrics": cast(ViolationMetrics, {metric_key: actual_value}),
+        "threshold": threshold,
+    }
+
+
 def _violations_for_callable(
     module_path: str, f: FunctionMetrics, t: Thresholds
 ) -> Iterable[Violation]:
     """Check function/method violations"""
-    if (
-        rule_enabled(t.max_nesting)
-        and f.max_nesting_depth is not None
-        and f.max_nesting_depth > cast(int, t.max_nesting)
-    ):
-        yield {
-            "id": "PCX001",
-            "title": "Max nesting depth exceeded",
-            "message": f"{f.qualname}: nesting depth {f.max_nesting_depth} > {t.max_nesting}",
-            "location": {"path": module_path, "start": f.lineno, "end": f.end_lineno},
-            "subject": {
-                "qualname": f.qualname,
-                "kind": "method" if f.is_method else "function",
-            },
-            "metrics": {"max_nesting_depth": f.max_nesting_depth},
-            "threshold": cast(int, t.max_nesting),
-        }
-
-    if (
-        rule_enabled(t.max_scope)
-        and f.scope_lines is not None
-        and f.scope_lines > cast(int, t.max_scope)
-    ):
-        yield {
-            "id": "PCX002",
-            "title": "Max scope lines exceeded",
-            "message": f"{f.qualname}: scope lines {f.scope_lines} > {t.max_scope}",
-            "location": {"path": module_path, "start": f.lineno, "end": f.end_lineno},
-            "subject": {
-                "qualname": f.qualname,
-                "kind": "method" if f.is_method else "function",
-            },
-            "metrics": {"scope_lines": f.scope_lines},
-            "threshold": cast(int, t.max_scope),
-        }
-
-    if (
-        rule_enabled(t.max_inner)
-        and f.max_inner_block_lines is not None
-        and f.max_inner_block_lines > cast(int, t.max_inner)
-    ):
-        yield {
-            "id": "PCX003",
-            "title": "Max inner block lines exceeded",
-            "message": f"{f.qualname}: inner block lines {f.max_inner_block_lines} > {t.max_inner}",
-            "location": {"path": module_path, "start": f.lineno, "end": f.end_lineno},
-            "subject": {
-                "qualname": f.qualname,
-                "kind": "method" if f.is_method else "function",
-            },
-            "metrics": {"max_inner_block_lines": f.max_inner_block_lines},
-            "threshold": cast(int, t.max_inner),
-        }
-
-    if (
-        rule_enabled(t.max_branches)
-        and f.conditional_branches is not None
-        and f.conditional_branches > cast(int, t.max_branches)
-    ):
-        yield {
-            "id": "PCX004",
-            "title": "Max conditional branches exceeded",
-            "message": f"{f.qualname}: conditional branches {f.conditional_branches} > {t.max_branches}",
-            "location": {"path": module_path, "start": f.lineno, "end": f.end_lineno},
-            "subject": {
-                "qualname": f.qualname,
-                "kind": "method" if f.is_method else "function",
-            },
-            "metrics": {"conditional_branches": f.conditional_branches},
-            "threshold": cast(int, t.max_branches),
-        }
-
-    if (
-        rule_enabled(t.max_bool_ops)
-        and f.max_bool_ops is not None
-        and f.max_bool_ops > cast(int, t.max_bool_ops)
-    ):
-        yield {
-            "id": "PCX005",
-            "title": "Max boolean operators in expression exceeded",
-            "message": f"{f.qualname}: max boolean ops {f.max_bool_ops} > {t.max_bool_ops}",
-            "location": {"path": module_path, "start": f.lineno, "end": f.end_lineno},
-            "subject": {
-                "qualname": f.qualname,
-                "kind": "method" if f.is_method else "function",
-            },
-            "metrics": {"max_bool_ops": f.max_bool_ops},
-            "threshold": cast(int, t.max_bool_ops),
-        }
-
-    if (
-        rule_enabled(t.max_blocks)
-        and f.block_count is not None
-        and f.block_count > cast(int, t.max_blocks)
-    ):
-        yield {
-            "id": "PCX006",
-            "title": "Max blocks exceeded",
-            "message": f"{f.qualname}: blocks {f.block_count} > {t.max_blocks}",
-            "location": {"path": module_path, "start": f.lineno, "end": f.end_lineno},
-            "subject": {
-                "qualname": f.qualname,
-                "kind": "method" if f.is_method else "function",
-            },
-            "metrics": {"block_count": f.block_count},
-            "threshold": cast(int, t.max_blocks),
-        }
+    checks = [
+        (t.max_nesting, f.max_nesting_depth, ViolationId.PCX001, "Max nesting depth exceeded", "max_nesting_depth", "nesting depth"),
+        (t.max_scope, f.scope_lines, ViolationId.PCX002, "Max scope lines exceeded", "scope_lines", "scope lines"),
+        (t.max_inner, f.max_inner_block_lines, ViolationId.PCX003, "Max inner block lines exceeded", "max_inner_block_lines", "inner block lines"),
+        (t.max_branches, f.conditional_branches, ViolationId.PCX004, "Max conditional branches exceeded", "conditional_branches", "conditional branches"),
+        (t.max_bool_ops, f.max_bool_ops, ViolationId.PCX005, "Max boolean operators in expression exceeded", "max_bool_ops", "max boolean ops"),
+        (t.max_blocks, f.block_count, ViolationId.PCX006, "Max blocks exceeded", "block_count", "blocks"),
+    ]
+    
+    for threshold, actual, violation_id, title, metric_key, metric_display in checks:
+        if rule_enabled(threshold) and actual is not None and actual > cast(int, threshold):
+            yield _create_function_violation(
+                violation_id, title, metric_key, metric_display, module_path, f, actual, cast(int, threshold)
+            )
 
 
 def _violations_for_class(
@@ -138,11 +73,11 @@ def _violations_for_class(
         int, t.max_class_branches_sum
     ):
         yield {
-            "id": "PCX007",
+            "id": ViolationId.PCX007,
             "title": "Max class branch sum exceeded",
             "message": f"{c.name}: branch sum {c.conditional_branches_sum} > {t.max_class_branches_sum}",
             "location": {"path": module_path, "start": c.lineno, "end": c.end_lineno},
-            "subject": {"qualname": c.name, "kind": "class"},
+            "subject": {"qualname": c.name, "kind": SubjectKind.CLASS},
             "metrics": {"conditional_branches_sum": c.conditional_branches_sum},
             "threshold": cast(int, t.max_class_branches_sum),
         }
@@ -151,11 +86,11 @@ def _violations_for_class(
         int, t.max_class_bool_ops_max
     ):
         yield {
-            "id": "PCX008",
+            "id": ViolationId.PCX008,
             "title": "Max class boolean operators exceeded",
             "message": f"{c.name}: max boolean ops {c.max_bool_ops_max} > {t.max_class_bool_ops_max}",
             "location": {"path": module_path, "start": c.lineno, "end": c.end_lineno},
-            "subject": {"qualname": c.name, "kind": "class"},
+            "subject": {"qualname": c.name, "kind": SubjectKind.CLASS},
             "metrics": {"max_bool_ops_max": c.max_bool_ops_max},
             "threshold": cast(int, t.max_class_bool_ops_max),
         }
@@ -164,11 +99,11 @@ def _violations_for_class(
         int, t.max_class_blocks_sum
     ):
         yield {
-            "id": "PCX009",
+            "id": ViolationId.PCX009,
             "title": "Max class block sum exceeded",
             "message": f"{c.name}: block sum {c.block_count_sum} > {t.max_class_blocks_sum}",
             "location": {"path": module_path, "start": c.lineno, "end": c.end_lineno},
-            "subject": {"qualname": c.name, "kind": "class"},
+            "subject": {"qualname": c.name, "kind": SubjectKind.CLASS},
             "metrics": {"block_count_sum": c.block_count_sum},
             "threshold": cast(int, t.max_class_blocks_sum),
         }
@@ -181,11 +116,11 @@ def _violations_for_module(m: ModuleMetrics, t: Thresholds) -> Iterable[Violatio
         int, t.max_module_branches_sum
     ):
         yield {
-            "id": "PCX010",
+            "id": ViolationId.PCX010,
             "title": "Max module branch sum exceeded",
             "message": f"{m.path}: branch sum {m.conditional_branches_sum} > {t.max_module_branches_sum}",
             "location": {"path": m.path, "start": 1, "end": m.total_lines},
-            "subject": {"qualname": m.path, "kind": "module"},
+            "subject": {"qualname": m.path, "kind": SubjectKind.MODULE},
             "metrics": {"conditional_branches_sum": m.conditional_branches_sum},
             "threshold": cast(int, t.max_module_branches_sum),
         }
@@ -194,11 +129,11 @@ def _violations_for_module(m: ModuleMetrics, t: Thresholds) -> Iterable[Violatio
         int, t.max_module_bool_ops_max
     ):
         yield {
-            "id": "PCX011",
+            "id": ViolationId.PCX011,
             "title": "Max module boolean operators exceeded",
             "message": f"{m.path}: max boolean ops {m.max_bool_ops_max} > {t.max_module_bool_ops_max}",
             "location": {"path": m.path, "start": 1, "end": m.total_lines},
-            "subject": {"qualname": m.path, "kind": "module"},
+            "subject": {"qualname": m.path, "kind": SubjectKind.MODULE},
             "metrics": {"max_bool_ops_max": m.max_bool_ops_max},
             "threshold": cast(int, t.max_module_bool_ops_max),
         }
@@ -207,11 +142,11 @@ def _violations_for_module(m: ModuleMetrics, t: Thresholds) -> Iterable[Violatio
         int, t.max_module_blocks_sum
     ):
         yield {
-            "id": "PCX012",
+            "id": ViolationId.PCX012,
             "title": "Max module block sum exceeded",
             "message": f"{m.path}: block sum {m.block_count_sum} > {t.max_module_blocks_sum}",
             "location": {"path": m.path, "start": 1, "end": m.total_lines},
-            "subject": {"qualname": m.path, "kind": "module"},
+            "subject": {"qualname": m.path, "kind": SubjectKind.MODULE},
             "metrics": {"block_count_sum": m.block_count_sum},
             "threshold": cast(int, t.max_module_blocks_sum),
         }

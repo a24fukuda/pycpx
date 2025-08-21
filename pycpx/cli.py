@@ -120,7 +120,7 @@ def create_argument_parser() -> argparse.ArgumentParser:
     return ap
 
 
-def get_python_files(root_path: str, include_hidden: bool, exclude_dirs) -> List[Path]:
+def get_python_files(root_path: str, include_hidden: bool, exclude_dirs, include_dirs=None) -> List[Path]:
     """Get list of Python files to analyze"""
     root = Path(root_path)
     if root.is_file() and root.suffix == ".py":
@@ -132,6 +132,7 @@ def get_python_files(root_path: str, include_hidden: bool, exclude_dirs) -> List
                 root,
                 include_hidden=include_hidden_effective,
                 exclude_dirs=exclude_dirs,
+                include_dirs=include_dirs,
             )
         )
 
@@ -186,10 +187,15 @@ def run_cli():
 
     # Resolve excludes and include_hidden
     exclude_dirs, include_hidden_cfg = merge_excludes(cfg, args)
+    
+    # Get include directories if specified in config
+    include_dirs = None
+    if "include" in cfg and isinstance(cfg.get("include"), list):
+        include_dirs = [str(x) for x in cfg["include"]]
 
     # Get files to analyze
     files = get_python_files(
-        args.path, args.include_hidden or bool(include_hidden_cfg), exclude_dirs
+        args.path, args.include_hidden or bool(include_hidden_cfg), exclude_dirs, include_dirs
     )
 
     if not files:

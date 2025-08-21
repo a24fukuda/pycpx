@@ -1,7 +1,30 @@
 """Data structures for PyCpx complexity analysis"""
 
 from dataclasses import dataclass
-from typing import List, Literal, Optional, Tuple, TypedDict
+from enum import StrEnum
+from typing import List, Optional, Tuple, TypedDict
+
+
+class SubjectKind(StrEnum):
+    METHOD = "method"
+    FUNCTION = "function"
+    CLASS = "class"
+    MODULE = "module"
+
+
+class ViolationId(StrEnum):
+    PCX001 = "PCX001"
+    PCX002 = "PCX002"
+    PCX003 = "PCX003"
+    PCX004 = "PCX004"
+    PCX005 = "PCX005"
+    PCX006 = "PCX006"
+    PCX007 = "PCX007"
+    PCX008 = "PCX008"
+    PCX009 = "PCX009"
+    PCX010 = "PCX010"
+    PCX011 = "PCX011"
+    PCX012 = "PCX012"
 
 
 @dataclass
@@ -96,7 +119,7 @@ class Location(TypedDict):
 
 class Subject(TypedDict):
     qualname: str
-    kind: Literal["method", "function", "class", "module"]
+    kind: SubjectKind
 
 
 class ViolationMetrics(TypedDict, total=False):
@@ -112,20 +135,7 @@ class ViolationMetrics(TypedDict, total=False):
 
 
 class Violation(TypedDict):
-    id: Literal[
-        "PCX001",
-        "PCX002",
-        "PCX003",
-        "PCX004",
-        "PCX005",
-        "PCX006",
-        "PCX007",
-        "PCX008",
-        "PCX009",
-        "PCX010",
-        "PCX011",
-        "PCX012",
-    ]
+    id: ViolationId
     title: str
     message: str
     location: Location
@@ -215,5 +225,7 @@ class ConfigThresholds(TypedDict, total=False):
 
 class ConfigJSON(TypedDict, total=False):
     thresholds: ConfigThresholds
-    exclude_dirs: List[str]
+    exclude_dirs: List[str]  # deprecated, use 'exclude'
+    exclude: List[str]
+    include: List[str]
     include_hidden: bool

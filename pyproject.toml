@@ -5,13 +5,11 @@ description = "Python code complexity analyzer"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
-authors = [
-    {name = "PyCpx Team"}
-]
-license = {text = "MIT"}
+authors = [{ name = "PyCpx Team" }]
+license = { text = "MIT" }
 classifiers = [
     "Development Status :: 5 - Production/Stable",
-    "Environment :: Console", 
+    "Environment :: Console",
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
@@ -26,11 +24,7 @@ classifiers = [
 pycpx = "pycpx.cli:run_cli"
 
 [dependency-groups]
-dev = [
-    "pyright>=1.1.403",
-    "pytest>=8.4.1",
-    "ruff>=0.12.9",
-]
+dev = ["pyright>=1.1.403", "pytest>=8.4.1", "ruff>=0.12.9"]
 
 [tool.ruff]
 target-version = "py313"
@@ -41,7 +35,7 @@ typeCheckingMode = "standard"
 
 [tool.pycpx]
 include_hidden = false
-exclude_dirs = [".git", "dist", "build", ".venv", "venv", "__pycache__"]
+include = ["pycpx"]
 
 [tool.pycpx.thresholds]
 max_nesting = 4
