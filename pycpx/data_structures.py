@@ -13,21 +13,13 @@ class SubjectKind(StrEnum):
 
 
 class ViolationId(StrEnum):
-    PCX001 = "PCX001"
-    PCX002 = "PCX002"
-    PCX003 = "PCX003"  # Will be deprecated
-    PCX004 = "PCX004"
-    PCX005 = "PCX005"
-    PCX006 = "PCX006"
-    PCX007 = "PCX007"
-    PCX008 = "PCX008"
-    PCX009 = "PCX009"
-    PCX010 = "PCX010"
-    PCX011 = "PCX011"
-    PCX012 = "PCX012"
-    # New complexity metrics
-    CCX001 = "CCX001"  # Cyclomatic Complexity
+    PCX002 = "PCX002"  # Max Scope Lines
+    # Complexity metrics
+    CCX001 = "CCX001"  # Cyclomatic Complexity (includes nesting)
     COG001 = "COG001"  # Cognitive Complexity
+    # New metrics
+    ARG001 = "ARG001"  # Argument Complexity
+    NAM001 = "NAM001"  # Naming Complexity
 
 
 @dataclass
@@ -36,16 +28,14 @@ class FunctionMetrics:
     lineno: int
     end_lineno: int
     lines: int
-    max_nesting_depth: int
-    max_inner_block_lines: int
-    conditional_branches: int
-    max_bool_ops: int
-    block_count: int
     is_method: bool
     is_async: bool
-    # New complexity metrics
+    # Complexity metrics
     cyclomatic_complexity: int
     cognitive_complexity: int
+    # New metrics
+    argument_complexity: int
+    naming_complexity: int
     class_name: Optional[str] = None
 
     @property
@@ -61,9 +51,6 @@ class ClassMetrics:
     lines: int
     num_methods: int
     methods: List[FunctionMetrics]
-    conditional_branches_sum: int
-    max_bool_ops_max: int
-    block_count_sum: int
 
     @property
     def scope_lines(self) -> int:
@@ -77,13 +64,9 @@ class ModuleMetrics:
     num_classes: int
     num_functions: int
     num_methods: int
-    max_nesting_depth: int
     max_scope_lines: int
     classes: List[ClassMetrics]
     functions: List[FunctionMetrics]
-    conditional_branches_sum: int
-    max_bool_ops_max: int
-    block_count_sum: int
 
 
 @dataclass
@@ -94,29 +77,19 @@ class ProjectSummary:
     total_classes: int
     total_functions: int
     total_methods: int
-    project_max_nesting_depth: int
     project_max_scope_lines: int
-    module_max_nesting: Tuple[str, int]
     module_max_scope: Tuple[str, int]
 
 
 @dataclass
 class Thresholds:
-    max_nesting: Optional[int] = 4
     max_scope: Optional[int] = 200
-    max_inner: Optional[int] = 80
-    max_branches: Optional[int] = 8
-    max_bool_ops: Optional[int] = 2
-    max_blocks: Optional[int] = 12
-    max_class_branches_sum: Optional[int] = 30
-    max_class_bool_ops_max: Optional[int] = 3
-    max_class_blocks_sum: Optional[int] = 40
-    max_module_branches_sum: Optional[int] = 120
-    max_module_bool_ops_max: Optional[int] = 3
-    max_module_blocks_sum: Optional[int] = 200
-    # New complexity thresholds
+    # Complexity thresholds
     max_cyclomatic_complexity: Optional[int] = 10
     max_cognitive_complexity: Optional[int] = 15
+    # New metric thresholds
+    max_argument_complexity: Optional[int] = 6
+    max_naming_complexity: Optional[int] = 4
 
 
 # Typed structures for machine-readable outputs
@@ -132,18 +105,13 @@ class Subject(TypedDict):
 
 
 class ViolationMetrics(TypedDict, total=False):
-    max_nesting_depth: int
     scope_lines: int
-    max_inner_block_lines: int
-    conditional_branches: int
-    max_bool_ops: int
-    block_count: int
-    conditional_branches_sum: int
-    max_bool_ops_max: int
-    block_count_sum: int
-    # New complexity metrics
+    # Complexity metrics
     cyclomatic_complexity: int
     cognitive_complexity: int
+    # New metrics
+    argument_complexity: int
+    naming_complexity: int
 
 
 class Violation(TypedDict):
@@ -162,17 +130,17 @@ class FunctionJSON(TypedDict):
     end_lineno: int
     lines: int
     max_nesting_depth: int
-    max_inner_block_lines: int
-    conditional_branches: int
     max_bool_ops: int
-    block_count: int
     is_method: bool
     is_async: bool
     class_name: Optional[str]
     scope_lines: int
-    # New complexity metrics
+    # Complexity metrics
     cyclomatic_complexity: int
     cognitive_complexity: int
+    # New metrics
+    argument_complexity: int
+    naming_complexity: int
 
 
 class ClassJSON(TypedDict):
@@ -183,9 +151,7 @@ class ClassJSON(TypedDict):
     num_methods: int
     scope_lines: int
     methods: List[FunctionJSON]
-    conditional_branches_sum: int
     max_bool_ops_max: int
-    block_count_sum: int
 
 
 class ModuleJSON(TypedDict, total=False):
@@ -198,9 +164,7 @@ class ModuleJSON(TypedDict, total=False):
     max_scope_lines: int
     classes: List[ClassJSON]
     functions: List[FunctionJSON]
-    conditional_branches_sum: int
     max_bool_ops_max: int
-    block_count_sum: int
 
 
 class SummaryJSON(TypedDict):
@@ -226,19 +190,15 @@ class OutputJSON(TypedDict, total=False):
 class ConfigThresholds(TypedDict, total=False):
     max_nesting: Optional[int]
     max_scope: Optional[int]
-    max_inner: Optional[int]
-    max_branches: Optional[int]
     max_bool_ops: Optional[int]
-    max_blocks: Optional[int]
-    max_class_branches_sum: Optional[int]
     max_class_bool_ops_max: Optional[int]
-    max_class_blocks_sum: Optional[int]
-    max_module_branches_sum: Optional[int]
     max_module_bool_ops_max: Optional[int]
-    max_module_blocks_sum: Optional[int]
-    # New complexity thresholds
+    # Complexity thresholds
     max_cyclomatic_complexity: Optional[int]
     max_cognitive_complexity: Optional[int]
+    # New metric thresholds
+    max_argument_complexity: Optional[int]
+    max_naming_complexity: Optional[int]
 
 
 class ConfigJSON(TypedDict, total=False):

@@ -50,7 +50,7 @@ wheels = [
 [[package]]
 name = "pycpx"
 version = "1.0.0"
-source = { virtual = "." }
+source = { editable = "." }
 
 [package.dev-dependencies]
 dev = [

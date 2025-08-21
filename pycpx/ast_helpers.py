@@ -105,7 +105,7 @@ if hasattr(ast, "Match"):
     BLOCK_NODE_TYPES = BLOCK_NODE_TYPES + (ast.Match,)
 
 
-def max_inner_block_lines(node: ast.AST, source: Optional[str]) -> int:
+def max_block_len(node: ast.AST, source: Optional[str]) -> int:
     """Find the maximum line count of inner blocks within a node"""
     mx = 0
     for ch in ast.walk(node):
@@ -117,7 +117,7 @@ def max_inner_block_lines(node: ast.AST, source: Optional[str]) -> int:
     return mx
 
 
-def _max_bool_ops_in_expr(node: ast.AST) -> int:
+def max_bool_ops(node: ast.AST) -> int:
     """Find the maximum number of boolean operators in any expression"""
     mx = 0
     for ch in ast.walk(node):
@@ -483,3 +483,82 @@ def count_cognitive_complexity(
     visitor = CognitiveVisitor(node)
     visitor.visit(node)
     return visitor.complexity
+
+
+def count_argument_complexity(
+    node: Union[ast.FunctionDef, ast.AsyncFunctionDef],
+) -> int:
+    """Calculate argument complexity score
+
+    Counts complexity based on:
+    - Number of arguments (positional, keyword)
+    - Default values presence
+    - *args/**kwargs usage
+    - Type annotations complexity
+    """
+    args = node.args
+    complexity = 0
+
+    # Basic argument count
+    complexity += len(args.args)  # Regular args
+    complexity += (
+        len(args.posonlyargs) if hasattr(args, "posonlyargs") else 0
+    )  # Positional-only
+    complexity += len(args.kwonlyargs)  # Keyword-only
+
+    # Default values add complexity
+    complexity += len(args.defaults)
+    complexity += len(args.kw_defaults) if args.kw_defaults else 0
+
+    # *args/**kwargs
+    if args.vararg:
+        complexity += 1
+    if args.kwarg:
+        complexity += 1
+
+    return complexity
+
+
+def count_naming_complexity(node: Union[ast.FunctionDef, ast.AsyncFunctionDef]) -> int:
+    """Calculate naming complexity score
+
+    Considers:
+    - Function name length and structure
+    - Variable name consistency
+    - Use of abbreviations vs descriptive names
+    """
+    complexity = 0
+
+    # Function name complexity
+    name = node.name
+    if len(name) < 3:  # Very short names
+        complexity += 2
+    elif len(name) > 25:  # Very long names
+        complexity += 1
+
+    # Count underscores (snake_case complexity)
+    complexity += name.count("_")
+
+    # Analyze variable names in function
+    class NameVisitor(ast.NodeVisitor):
+        def __init__(self):
+            self.var_names = set()
+            self.short_names = 0
+            self.long_names = 0
+
+        def visit_Name(self, node: ast.Name):
+            if isinstance(node.ctx, ast.Store):  # Only count assignments
+                self.var_names.add(node.id)
+                if len(node.id) <= 2:
+                    self.short_names += 1
+                elif len(node.id) > 20:
+                    self.long_names += 1
+
+    visitor = NameVisitor()
+    visitor.visit(node)
+
+    # Add complexity for extreme name lengths
+    complexity += visitor.short_names // 3  # Penalty for too many short names
+    complexity += visitor.long_names  # Penalty for very long names
+
+    return complexity

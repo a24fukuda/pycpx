@@ -42,15 +42,13 @@ include_hidden = false
 include = ["pycpx"]
 
 [tool.pycpx.thresholds]
-max_nesting = 4
-max_scope = 200
-max_inner = 80
-max_branches = 8
-max_bool_ops = 2
-max_blocks = 12
-max_class_branches_sum = 30
-max_class_bool_ops_max = 3
-max_class_blocks_sum = 40
-max_module_branches_sum = 120
-max_module_bool_ops_max = 3
-max_module_blocks_sum = 200
+# Function/Method level thresholds
+max_scope = 200                    # Maximum scope lines (PCX002) - prevents overly long functions
+
+# Standard complexity metrics
+max_cyclomatic_complexity = 10     # McCabe's cyclomatic complexity (CCX001) - industry standard (includes nesting)
+max_cognitive_complexity = 15      # SonarSource cognitive complexity (COG001) - mental model complexity
+
+# New practical metrics
+max_argument_complexity = 6        # Function argument complexity (ARG001) - parameter management
+max_naming_complexity = 4          # Naming complexity score (NAM001) - maintainable naming

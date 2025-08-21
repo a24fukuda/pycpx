@@ -16,7 +16,7 @@ from .formatters import (
     format_violations_table,
     to_jsonable,
 )
-from .utils import iter_python_files, summarize_project
+from .utils import FileSearchConfig, iter_python_files, summarize_project
 from .violations import build_violations
 
 
@@ -54,66 +54,9 @@ def create_argument_parser() -> argparse.ArgumentParser:
 
     # Function/method thresholds
     ap.add_argument(
-        "--max-nesting",
-        type=int,
-        help="Override threshold for max nesting depth (None disables)",
-    )
-    ap.add_argument(
         "--max-scope",
         type=int,
         help="Override threshold for max scope lines (None disables)",
-    )
-    ap.add_argument(
-        "--max-inner",
-        type=int,
-        help="Override threshold for max inner block lines (None disables)",
-    )
-    ap.add_argument(
-        "--max-branches",
-        type=int,
-        help="Override threshold for max conditional branches (None disables)",
-    )
-    ap.add_argument(
-        "--max-bool-ops",
-        type=int,
-        help="Override threshold for max boolean operators in an expression (None disables)",
-    )
-    ap.add_argument(
-        "--max-blocks",
-        type=int,
-        help="Override threshold for max blocks in a function/method (None disables)",
-    )
-
-    # Class/module aggregate threshold overrides
-    ap.add_argument(
-        "--max-class-branches",
-        type=int,
-        help="Override threshold for class branch sum (None disables)",
-    )
-    ap.add_argument(
-        "--max-class-bool-ops",
-        type=int,
-        help="Override threshold for class max boolean operators (None disables)",
-    )
-    ap.add_argument(
-        "--max-class-blocks",
-        type=int,
-        help="Override threshold for class block sum (None disables)",
-    )
-    ap.add_argument(
-        "--max-module-branches",
-        type=int,
-        help="Override threshold for module branch sum (None disables)",
-    )
-    ap.add_argument(
-        "--max-module-bool-ops",
-        type=int,
-        help="Override threshold for module max boolean operators (None disables)",
-    )
-    ap.add_argument(
-        "--max-module-blocks",
-        type=int,
-        help="Override threshold for module block sum (None disables)",
     )
 
     # New complexity metrics
@@ -128,27 +71,28 @@ def create_argument_parser() -> argparse.ArgumentParser:
         help="Override threshold for cognitive complexity (None disables)",
     )
 
+    # New metric arguments
+    ap.add_argument(
+        "--max-argument-complexity",
+        type=int,
+        help="Override threshold for argument complexity (None disables)",
+    )
+    ap.add_argument(
+        "--max-naming-complexity",
+        type=int,
+        help="Override threshold for naming complexity (None disables)",
+    )
+
     ap.add_argument("--version", action="store_true", help="Show PyCpx version")
     return ap
 
 
-def get_python_files(
-    root_path: str, include_hidden: bool, exclude_dirs, include_dirs=None
-) -> List[Path]:
+def get_python_files(root_path: str, config: FileSearchConfig) -> List[Path]:
     """Get list of Python files to analyze"""
     root = Path(root_path)
     if root.is_file() and root.suffix == ".py":
         return [root]
-    else:
-        include_hidden_effective = include_hidden
-        return list(
-            iter_python_files(
-                root,
-                include_hidden=include_hidden_effective,
-                exclude_dirs=exclude_dirs,
-                include_dirs=include_dirs,
-            )
-        )
+    return list(iter_python_files(root, config))
 
 
 def analyze_files(files: List[Path]) -> List[ModuleMetrics]:
@@ -180,9 +124,6 @@ def print_table_output(modules: List[ModuleMetrics], args: argparse.Namespace):
     print(f"  total_functions: {summary.total_functions}")
     print(f"  total_methods: {summary.total_methods}")
     print(
-        f"  project_max_nesting_depth: {summary.project_max_nesting_depth} (in {summary.module_max_nesting[0]})"
-    )
-    print(
         f"  project_max_scope_lines: {summary.project_max_scope_lines} (in {summary.module_max_scope[0]})"
     )
 
@@ -210,12 +151,12 @@ def _analyze_project(cfg, args):
     exclude_dirs, include_hidden_cfg = merge_excludes(cfg, args)
     include_dirs = _get_include_dirs(cfg)
 
-    files = get_python_files(
-        args.path,
-        args.include_hidden or bool(include_hidden_cfg),
-        exclude_dirs,
-        include_dirs,
+    config = FileSearchConfig(
+        include_hidden=args.include_hidden or bool(include_hidden_cfg),
+        exclude_dirs=exclude_dirs,
+        include_dirs=include_dirs,
     )
+    files = get_python_files(args.path, config)
 
     if not files:
         print("No Python files found.")

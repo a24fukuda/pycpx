@@ -90,40 +90,24 @@ def merge_thresholds(cfg: ConfigJSON, args: argparse.Namespace) -> Thresholds:
             return None
 
     t = Thresholds(
-        max_nesting=coerce(t_cfg.get("max_nesting", 4)),
         max_scope=coerce(t_cfg.get("max_scope", 200)),
-        max_inner=coerce(t_cfg.get("max_inner", 80)),
-        max_branches=coerce(t_cfg.get("max_branches", 8)),
-        max_bool_ops=coerce(t_cfg.get("max_bool_ops", 2)),
-        max_blocks=coerce(t_cfg.get("max_blocks", 12)),
-        max_class_branches_sum=coerce(t_cfg.get("max_class_branches_sum", 30)),
-        max_class_bool_ops_max=coerce(t_cfg.get("max_class_bool_ops_max", 3)),
-        max_class_blocks_sum=coerce(t_cfg.get("max_class_blocks_sum", 40)),
-        max_module_branches_sum=coerce(t_cfg.get("max_module_branches_sum", 120)),
-        max_module_bool_ops_max=coerce(t_cfg.get("max_module_bool_ops_max", 3)),
-        max_module_blocks_sum=coerce(t_cfg.get("max_module_blocks_sum", 200)),
-        # New complexity thresholds
+        # Complexity thresholds
         max_cyclomatic_complexity=coerce(t_cfg.get("max_cyclomatic_complexity", 10)),
         max_cognitive_complexity=coerce(t_cfg.get("max_cognitive_complexity", 15)),
+        # New metric thresholds
+        max_argument_complexity=coerce(t_cfg.get("max_argument_complexity", 6)),
+        max_naming_complexity=coerce(t_cfg.get("max_naming_complexity", 4)),
     )
 
     # CLI argument overrides
     cli_overrides = [
-        ("max_nesting", "max_nesting"),
         ("max_scope", "max_scope"),
-        ("max_inner", "max_inner"),
-        ("max_branches", "max_branches"),
-        ("max_bool_ops", "max_bool_ops"),
-        ("max_blocks", "max_blocks"),
-        ("max_class_branches", "max_class_branches_sum"),
-        ("max_class_bool_ops", "max_class_bool_ops_max"),
-        ("max_class_blocks", "max_class_blocks_sum"),
-        ("max_module_branches", "max_module_branches_sum"),
-        ("max_module_bool_ops", "max_module_bool_ops_max"),
-        ("max_module_blocks", "max_module_blocks_sum"),
-        # New complexity overrides
+        # Complexity overrides
         ("max_cyclomatic_complexity", "max_cyclomatic_complexity"),
         ("max_cognitive_complexity", "max_cognitive_complexity"),
+        # New metric overrides
+        ("max_argument_complexity", "max_argument_complexity"),
+        ("max_naming_complexity", "max_naming_complexity"),
     ]
 
     for arg_name, threshold_attr in cli_overrides:
