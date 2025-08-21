@@ -23,7 +23,9 @@
 
 ### しきい値（デフォルト値）
 
-- スコープ行数（関数/メソッド）: 200
+- 関数スコープ行数（関数/メソッド）: 200
+- クラススコープ行数（クラス）: 1000
+- モジュールスコープ行数（モジュール）: 5000
 - サイクロマティック複雑度（関数/メソッド）: 10（ネスト深度を含む）
 - 認知的複雑度（関数/メソッド）: 15
 - 引数複雑度（関数/メソッド）: 6
@@ -34,7 +36,9 @@ CLI 引数または設定ファイルで上書きできます。`null` を設定
 ### CLI オプション（追加）
 
 - `--config PATH` : 設定ファイルのパス（省略時はカレントの `.pycpx.json` があれば読む）
-- `--max-scope N` : スコープ行数の上書き
+- `--max-function-scope N` : 関数スコープ行数の上書き
+- `--max-class-scope N` : クラススコープ行数の上書き
+- `--max-module-scope N` : モジュールスコープ行数の上書き
 - `--max-cyclomatic-complexity N` : サイクロマティック複雑度の上書き
 - `--max-cognitive-complexity N` : 認知的複雑度の上書き
 - `--max-argument-complexity N` : 引数複雑度の上書き
@@ -47,7 +51,9 @@ CLI 引数または設定ファイルで上書きできます。`null` を設定
 ```json
 {
   "thresholds": {
-    "max_scope": 200,
+    "max_function_scope": 200,
+    "max_class_scope": 1000,
+    "max_module_scope": 5000,
     "max_cyclomatic_complexity": 10,
     "max_cognitive_complexity": 15,
     "max_argument_complexity": 6,
@@ -74,7 +80,9 @@ exclude = [".git", "dist", "build", ".venv", "venv"]
 include = ["src", "app"]  # オプション: 対象ディレクトリを限定
 
 [tool.pycpx.thresholds]
-max_scope = 200
+max_function_scope = 200
+max_class_scope = 1000
+max_module_scope = 5000
 max_cyclomatic_complexity = 10
 max_cognitive_complexity = 15
 max_argument_complexity = 6
@@ -86,7 +94,9 @@ max_naming_complexity = 4
 #### 設定スキーマ（型と既定値）
 
 - `thresholds` (object)
-  - `max_scope` (integer | null, default: 200)
+  - `max_function_scope` (integer | null, default: 200)
+  - `max_class_scope` (integer | null, default: 1000)
+  - `max_module_scope` (integer | null, default: 5000)
   - `max_cyclomatic_complexity` (integer | null, default: 10)
   - `max_cognitive_complexity` (integer | null, default: 15)
   - `max_argument_complexity` (integer | null, default: 6)
@@ -116,7 +126,7 @@ max_naming_complexity = 4
 - 表形式: テーブル出力の末尾に「Violations」テーブルを表示（違反がある場合）。
 - JSON: ルートに `violations` 配列を含める。
   - 形式: `{ id, title, message, location { path, start, end }, subject { qualname, kind }, metrics { ... }, threshold }`
-  - ルール ID: `PCX002`(MaxScopeLines), `CCX001`(CyclomaticComplexity), `COG001`(CognitiveComplexity), `ARG001`(ArgumentComplexity), `NAM001`(NamingComplexity)
+  - ルール ID: `PCX002`(MaxFunctionScopeLines), `PCX013`(MaxClassScopeLines), `PCX014`(MaxModuleScopeLines), `CCX001`(CyclomaticComplexity), `COG001`(CognitiveComplexity), `ARG001`(ArgumentComplexity), `NAM001`(NamingComplexity)
 
 ### 終了コード
 
@@ -248,7 +258,7 @@ src/example.py  | Parser.parse     |        10 |      30 |         21 |         
 PyCpx は内部的に StrEnum を使用して型安全性を確保しています：
 
 - **SubjectKind**: `"method"`, `"function"`, `"class"`, `"module"`
-- **ViolationId**: `"PCX002"`, `"CCX001"`, `"COG001"`, `"ARG001"`, `"NAM001"`
+- **ViolationId**: `"PCX002"`, `"PCX013"`, `"PCX014"`, `"CCX001"`, `"COG001"`, `"ARG001"`, `"NAM001"`
 
 これにより、JSON 出力の一貫性と型チェックの精度が向上しています。
 

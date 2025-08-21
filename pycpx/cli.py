@@ -52,11 +52,21 @@ def create_argument_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--config", type=str, help="Path to .pycpx.json config file")
 
-    # Function/method thresholds
+    # Scope line thresholds
     ap.add_argument(
-        "--max-scope",
+        "--max-function-scope",
         type=int,
-        help="Override threshold for max scope lines (None disables)",
+        help="Override threshold for max function scope lines (None disables)",
+    )
+    ap.add_argument(
+        "--max-class-scope",
+        type=int,
+        help="Override threshold for max class scope lines (None disables)",
+    )
+    ap.add_argument(
+        "--max-module-scope",
+        type=int,
+        help="Override threshold for max module scope lines (None disables)",
     )
 
     # New complexity metrics

@@ -61,12 +61,12 @@ def _violations_for_callable(
     """Check function/method violations"""
     checks = [
         (
-            t.max_scope,
+            t.max_function_scope,
             f.scope_lines,
             ViolationId.PCX002,
-            "Max scope lines exceeded",
+            "Max function scope lines exceeded",
             "scope_lines",
-            "scope lines",
+            "function scope lines",
         ),
         # New complexity metrics
         (
@@ -120,14 +120,34 @@ def _violations_for_class(
     module_path: str, c: ClassMetrics, t: Thresholds
 ) -> Iterable[Violation]:
     """Check class-level violations"""
-    # No class-level violations currently implemented
-    return []
+    # PCX013: Class Max Scope Lines
+    if rule_enabled(t.max_class_scope) and c.scope_lines > cast(int, t.max_class_scope):
+        yield {
+            "id": ViolationId.PCX013,
+            "title": "Max class scope lines exceeded",
+            "message": f"{c.name}: class scope lines {c.scope_lines} > {t.max_class_scope}",
+            "location": {"path": module_path, "start": c.lineno, "end": c.end_lineno},
+            "subject": {"qualname": c.name, "kind": SubjectKind.CLASS},
+            "metrics": {"scope_lines": c.scope_lines},
+            "threshold": cast(int, t.max_class_scope),
+        }
 
 
 def _violations_for_module(m: ModuleMetrics, t: Thresholds) -> Iterable[Violation]:
     """Check module-level violations"""
-    # No module-level violations currently implemented
-    return []
+    # PCX014: Module Max Scope Lines
+    if rule_enabled(t.max_module_scope) and m.total_lines > cast(
+        int, t.max_module_scope
+    ):
+        yield {
+            "id": ViolationId.PCX014,
+            "title": "Max module scope lines exceeded",
+            "message": f"{m.path}: module scope lines {m.total_lines} > {t.max_module_scope}",
+            "location": {"path": m.path, "start": 1, "end": m.total_lines},
+            "subject": {"qualname": m.path, "kind": SubjectKind.MODULE},
+            "metrics": {"scope_lines": m.total_lines},
+            "threshold": cast(int, t.max_module_scope),
+        }
 
 
 def build_violations(

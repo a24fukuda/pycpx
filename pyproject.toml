@@ -42,8 +42,10 @@ include_hidden = false
 include = ["pycpx"]
 
 [tool.pycpx.thresholds]
-# Function/Method level thresholds
-max_scope = 200                    # Maximum scope lines (PCX002) - prevents overly long functions
+# Scope line thresholds by hierarchy level
+max_function_scope = 200           # Maximum function scope lines (PCX002) - prevents overly long functions  
+max_class_scope = 1000             # Maximum class scope lines (PCX013) - reasonable class size limit
+max_module_scope = 5000            # Maximum module scope lines (PCX014) - manageable module size
 
 # Standard complexity metrics
 max_cyclomatic_complexity = 10     # McCabe's cyclomatic complexity (CCX001) - industry standard (includes nesting)

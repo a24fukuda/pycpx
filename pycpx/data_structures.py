@@ -13,7 +13,9 @@ class SubjectKind(StrEnum):
 
 
 class ViolationId(StrEnum):
-    PCX002 = "PCX002"  # Max Scope Lines
+    PCX002 = "PCX002"  # Max Function Scope Lines
+    PCX013 = "PCX013"  # Max Class Scope Lines
+    PCX014 = "PCX014"  # Max Module Scope Lines
     # Complexity metrics
     CCX001 = "CCX001"  # Cyclomatic Complexity (includes nesting)
     COG001 = "COG001"  # Cognitive Complexity
@@ -83,7 +85,10 @@ class ProjectSummary:
 
 @dataclass
 class Thresholds:
-    max_scope: Optional[int] = 200
+    # Scope line thresholds by level
+    max_function_scope: Optional[int] = 200
+    max_class_scope: Optional[int] = 1000
+    max_module_scope: Optional[int] = 5000
     # Complexity thresholds
     max_cyclomatic_complexity: Optional[int] = 10
     max_cognitive_complexity: Optional[int] = 15

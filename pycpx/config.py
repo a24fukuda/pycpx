@@ -90,7 +90,12 @@ def merge_thresholds(cfg: ConfigJSON, args: argparse.Namespace) -> Thresholds:
             return None
 
     t = Thresholds(
-        max_scope=coerce(t_cfg.get("max_scope", 200)),
+        # Scope line thresholds by level
+        max_function_scope=coerce(
+            t_cfg.get("max_function_scope", t_cfg.get("max_scope", 200))
+        ),
+        max_class_scope=coerce(t_cfg.get("max_class_scope", 1000)),
+        max_module_scope=coerce(t_cfg.get("max_module_scope", 5000)),
         # Complexity thresholds
         max_cyclomatic_complexity=coerce(t_cfg.get("max_cyclomatic_complexity", 10)),
         max_cognitive_complexity=coerce(t_cfg.get("max_cognitive_complexity", 15)),
@@ -101,7 +106,10 @@ def merge_thresholds(cfg: ConfigJSON, args: argparse.Namespace) -> Thresholds:
 
     # CLI argument overrides
     cli_overrides = [
-        ("max_scope", "max_scope"),
+        # Scope line overrides
+        ("max_function_scope", "max_function_scope"),
+        ("max_class_scope", "max_class_scope"),
+        ("max_module_scope", "max_module_scope"),
         # Complexity overrides
         ("max_cyclomatic_complexity", "max_cyclomatic_complexity"),
         ("max_cognitive_complexity", "max_cognitive_complexity"),

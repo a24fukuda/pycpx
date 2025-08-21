@@ -132,6 +132,8 @@ def format_violations_table(violations: List[Violation]) -> str:
     # Mapping from rule ID to metric key
     rule_metric_map = {
         "PCX002": "scope_lines",
+        "PCX013": "scope_lines",
+        "PCX014": "scope_lines",
         "CCX001": "cyclomatic_complexity",
         "COG001": "cognitive_complexity",
         "ARG001": "argument_complexity",
